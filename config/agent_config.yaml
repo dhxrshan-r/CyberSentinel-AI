@@ -1,0 +1,61 @@
+llm:
+  default_provider: gemini
+  default_model: gemini-3.5-flash-lite
+  ollama_base_url: http://localhost:11434
+  temperature: 0.1
+  timeout_seconds: 30
+  max_retries: 2
+  allow_deterministic_fallback: true
+
+rag:
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  persist_directory: ./vector_db/chromadb
+  chunk_size_tokens: 700
+  chunk_overlap_tokens: 100
+  top_k: 5
+  similarity_threshold: 0.25
+  max_retrieval_retries: 3
+  sync_interval_minutes: 360
+  collections:
+    - mitre_attack
+    - vulnerability_intelligence
+    - cisa_kev
+    - security_policies
+    - detection_rules
+    - historical_incidents
+
+agents:
+  max_agent_steps: 20
+  max_investigation_loops: 3
+  max_plan_revisions: 3
+  max_tool_retries: 2
+  investigation_timeout_seconds: 120
+  max_concurrent_investigations: 3
+  confidence_threshold: 0.6
+  require_human_approval_for_high_impact: true
+  high_impact_actions:
+    - isolate_endpoint
+    - revoke_session
+    - block_ip
+    - disable_account
+  tool_timeout_seconds: 30
+
+scoring:
+  thresholds:
+    low: 0
+    medium: 30
+    high: 60
+    critical: 80
+
+monitoring:
+  enabled: false
+  interval_seconds: 30
+  max_queue_size: 1000
+  workers: 2
+  correlation_window_seconds: 300
+  alert_cooldown_seconds: 300
+  investigation_cooldown_seconds: 120
+  event_retention_days: 30
+  windows_channels:
+    - Application
+    - System

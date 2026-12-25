@@ -1,0 +1,115 @@
+profiles:
+  sample:
+    description: Lightweight subsets for CPU-only Windows laptops and rapid verification
+    max_rows_per_file: 50000
+    nvd_max_results: 150
+    sigma_max_rules: 200
+    min_free_disk_gb: 2.0
+    max_download_mb_without_confirm: 500
+  full:
+    description: Full accessible dataset downloads and chunked processing
+    max_rows_per_file: null
+    nvd_max_results: 2000
+    sigma_max_rules: 1500
+    min_free_disk_gb: 15.0
+    max_download_mb_without_confirm: 2048
+
+datasets:
+  cicids2017:
+    name: CICIDS2017
+    category: network_traffic
+    source_url: https://www.unb.ca/cic/datasets/ids-2017.html
+    license: Canadian Institute for Cybersecurity (UNB) Academic/Research License
+    raw_dir: data/raw/cicids2017
+    processed_dir: data/processed/network_traffic/cicids2017
+    prefer_csv: true
+    avoid_pcap: true
+    discovery_method: html_links_or_mirror_index
+
+  cicids2018:
+    name: CSE-CIC-IDS2018
+    category: network_traffic
+    source_url: https://www.unb.ca/cic/datasets/ids-2018.html
+    license: Canadian Institute for Cybersecurity / AWS Open Data Registry
+    raw_dir: data/raw/cicids2018
+    processed_dir: data/processed/network_traffic/cicids2018
+    prefer_csv: true
+    avoid_pcap: true
+    discovery_method: html_and_aws_s3_public
+
+  unsw_nb15:
+    name: UNSW-NB15
+    category: network_traffic
+    source_url: https://research.unsw.edu.au/projects/unsw-nb15-dataset
+    license: UNSW Canberra Cyber Range Lab Research Dataset
+    raw_dir: data/raw/unsw_nb15
+    processed_dir: data/processed/network_traffic/unsw_nb15
+    prefer_csv: true
+    discovery_method: html_links
+
+  loghub:
+    name: LogHub
+    category: system_logs
+    source_url: https://github.com/logpai/loghub
+    license: MIT / Open Research Log Collection (LogPAI)
+    raw_dir: data/raw/loghub
+    processed_dir: data/processed/system_logs
+    prioritize_systems:
+      - Linux
+      - OpenSSH
+      - Apache
+      - Windows
+      - HDFS
+    discovery_method: github_repo_and_readme
+
+knowledge_sources:
+  mitre_attack:
+    name: MITRE ATT&CK Enterprise
+    collection: mitre_attack
+    source_url: https://attack.mitre.org/
+    repo_url: https://github.com/mitre-attack/attack-stix-data
+    license: Apache-2.0 / MITRE ATT&CK Terms of Use
+    storage_dir: data/knowledge/mitre_attack
+    discovery_method: github_stix_enterprise
+
+  nvd_cve:
+    name: National Vulnerability Database (NVD)
+    collection: vulnerability_intelligence
+    source_url: https://nvd.nist.gov/
+    api_docs_url: https://nvd.nist.gov/developers/vulnerabilities
+    feeds_url: https://nvd.nist.gov/vuln/data-feeds
+    license: Public Domain (NIST / U.S. Government)
+    storage_dir: data/knowledge/nvd_cve
+    discovery_method: nvd_api_v2
+
+  cisa_kev:
+    name: CISA Known Exploited Vulnerabilities Catalog
+    collection: cisa_kev
+    source_url: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+    license: Public Domain (CISA / U.S. Government)
+    storage_dir: data/knowledge/cisa_kev
+    discovery_method: cisa_kev_page_feed
+
+  owasp:
+    name: OWASP Top 10
+    collection: security_policies
+    source_url: https://owasp.org/www-project-top-ten/
+    license: CC BY-SA 4.0 (OWASP Foundation)
+    storage_dir: data/knowledge/owasp
+    discovery_method: owasp_page_and_github
+
+  nist:
+    name: NIST Cybersecurity Framework
+    collection: security_policies
+    source_url: https://www.nist.gov/cyberframework
+    license: Public Domain (NIST / U.S. Government)
+    storage_dir: data/knowledge/nist
+    discovery_method: nist_csf_page
+
+  sigma:
+    name: Sigma Detection Rules
+    collection: detection_rules
+    source_url: https://github.com/SigmaHQ/sigma
+    license: Detection Rule License (DRL) 1.1
+    storage_dir: data/knowledge/sigma
+    discovery_method: github_sigma_rules

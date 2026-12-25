@@ -1,0 +1,43 @@
+name: Release Candidate & Manual Approval Delivery
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g. v1.0.0-rc.1)"
+        required: true
+        default: "v1.0.0-rc.1"
+
+permissions:
+  contents: read
+  packages: write
+  attestations: write
+  id-token: write
+
+jobs:
+  prepare-release-sbom:
+    name: Build SBOM & Attestations (Requires Manual Environment Approval)
+    runs-on: ubuntu-latest
+    environment: production-release
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 & Node 22
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Generate release SBOM artifacts
+        run: |
+          mkdir -p dist-sbom
+          cd frontend && npm ci && npm sbom --sbom-format=cyclonedx > ../dist-sbom/frontend-cyclonedx.json
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.release_tag }}-sbom
+          path: dist-sbom/

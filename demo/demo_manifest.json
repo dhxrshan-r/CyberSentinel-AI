@@ -1,0 +1,16 @@
+{
+  "demo_version": "1.0.0-rc.1",
+  "provenance_policy": "All demonstration fixtures are strictly labeled REPLAY or DEMO and run against isolated databases.",
+  "scenarios": [
+    "demo/scenarios/01_auth_anomaly.json",
+    "demo/scenarios/02_network_anomaly.json",
+    "demo/scenarios/03_vulnerability_intel.json",
+    "demo/scenarios/04_historical_incident.json",
+    "demo/scenarios/05_provider_recovery.json"
+  ],
+  "fixtures": [
+    "demo/fixtures/demo_auth_replay.json",
+    "data/demo.csv"
+  ],
+  "simulation_only_enforced": true
+}

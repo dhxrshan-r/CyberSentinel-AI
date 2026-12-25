@@ -1,0 +1,9 @@
+{
+  "scenario_id": "04_historical_incident",
+  "title": "Historical Incident Investigation & Reporting",
+  "provenance": "DEMO",
+  "steps": [
+    "Retrieve historical incident memory via SQLite investigation memory",
+    "Run Supervisor investigation and generate ReportLab PDF report (%PDF verified)"
+  ]
+}

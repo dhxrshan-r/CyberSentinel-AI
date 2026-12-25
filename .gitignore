@@ -1,0 +1,92 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.bandit/
+
+# Node / Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+
+# Environment & secrets
+.env
+.env.local
+.env.production
+*.key
+*.pem
+secrets/
+
+# Databases, backups & state
+sentinel.db
+sentinel.db-wal
+sentinel.db-shm
+*.sqlite
+*.sqlite3
+backups/
+
+# Raw & large processed datasets (never commit multi-MB raw data)
+data/
+data/raw/
+data/processed/
+data/knowledge/mitre_attack/
+data/knowledge/nvd_cve/
+data/knowledge/cisa_kev/
+data/knowledge/owasp/
+data/knowledge/nist/
+data/knowledge/sigma/
+data/metadata/dataset_manifest.json
+data/metadata/vector_db_status.json
+
+# Vector database & binary ML models (use release assets / manifest regeneration)
+vector_db/
+models/
+models/**/*.joblib
+models/*.joblib
+models/*.pkl
+models/*.ubj
+models/registry/*/*.joblib
+
+# Logs & temporary files
+logs/
+*.tmp
+*.bak
+*.log
+reports/*.pdf
+reports/phase8/pip_audit_*.json
+reports/phase8/npm_audit_*.json
+reports/phase8/bandit_*.json
+
+# Generated reports and audit artifacts
+reports/*.json
+reports/*.md
+reports/eda/
+reports/screenshots/
+reports/phase*/
+
+# Historical local audit reports containing workstation paths or legacy test-credential notes
+reports/knowledge_audit.json
+reports/monitoring_architecture_audit.json
+reports/phase3_completion_report.md
+reports/phase5_resume_audit.json
+reports/phase6_completion_report.md
+reports/phase6_final_visual_comparison.md
+reports/phase7_completion_report.md
+reports/phase7/
+reports/phase8_completion_report.md
+reports/phase8/backup_restore_results.json
+reports/phase8/consolidated_vulnerability_register.json
+reports/phase8/security_closure_report.md
+reports/phase8/security_remediation_report.md
+reports/phase8/final_security_gate.json
+reports/phase9/consolidated_vulnerability_register.json
+reports/phase9/phase9_completion_report.md
+reports/phase9/github_publication_audit.md
+
+# Optional local project PDFs (review before public upload)
+Project_Proposal.pdf
+User_Manual.pdf
+docs/CyberSentinel_AI_Technical_Report.pdf

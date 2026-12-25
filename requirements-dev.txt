@@ -1,0 +1,6 @@
+# Development, Security Scanning, and Verification Tools (not required in production Docker runtime)
+pip-audit>=2.7,<3
+bandit>=1.8,<2
+cyclonedx-python-lib>=9,<12
+# Optional Windows native Event Log collector support (Windows hosts only):
+# pywin32>=306; platform_system == "Windows"

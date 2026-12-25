@@ -1,0 +1,1412 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CyberSentinel AI — Defensive Investigation &amp; Knowledge Console</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --card: #162033;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; }
+    main { max-width: 1220px; margin: auto; padding: 24px; }
+    h1, h2, h3 { margin: 0 0 10px; }
+    .subtitle { color: var(--muted); margin-bottom: 18px; }
+    .panel, article { background: var(--panel); border: 1px solid var(--border); padding: 18px; border-radius: 12px; margin: 16px 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 12px 0; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-value { font-size: 20px; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    button, input, select { padding: 8px 12px; margin: 4px 4px 4px 0; border-radius: 7px; border: 1px solid #475569; font: inherit; }
+    button { background: #dbeafe; color: #0f172a; font-weight: 600; cursor: pointer; }
+    button:hover { background: #bfdbfe; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.secondary:hover { background: #475569; }
+    input, select { background: var(--card); color: var(--text); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .badge-ok { background: rgba(34,197,94,0.18); color: #86efac; }
+    .badge-warn { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .badge-err { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); padding: 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; max-height: 320px; overflow-y: auto; }
+    a { color: #7dd3fc; }
+    small { color: var(--muted); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .rag-hit { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin: 8px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>CyberSentinel AI</h1>
+  <p class="subtitle">Multi-Agent Cybersecurity Investigation, Real ML Intrusion Detection &amp; Persistent Agentic RAG Console (Simulation / Human-Approved Response)</p>
+
+  <!-- Local Authentication & Role Access Bar -->
+  <div class="panel" id="auth-bar-panel" style="padding:12px 16px;">
+    <div class="row" style="justify-content: space-between; align-items: center;">
+      <div>
+        <strong>Session &amp; Role Control:</strong>
+        <span id="auth-status-text" class="muted">Checking session...</span>
+      </div>
+      <div class="row">
+        <input id="auth-user" type="text" placeholder="Username" style="width:130px;" />
+        <input id="auth-pass" type="password" placeholder="Password (min 8 chars)" style="width:160px;" />
+        <button id="auth-bootstrap-btn" class="secondary" onclick="bootstrapAdminUser()">Init First Admin</button>
+        <button onclick="loginUser()">Sign In</button>
+        <button class="secondary" onclick="logoutUser()">Sign Out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Incident Ingestion & Triage Panel -->
+  <div class="panel">
+    <h2>1. Incident Triage &amp; Log Analysis</h2>
+    <div class="row">
+      <button onclick="act('/api/demo')">Load demo logs</button>
+      <button onclick="act('/api/scan')">Scan now</button>
+      <input id="file" type="file" accept=".csv">
+      <button onclick="upload()">Import CSV</button>
+    </div>
+    <p id="msg" role="status"><small>Ready.</small></p>
+    <h3 id="summary"></h3>
+    <section id="list"></section>
+  </div>
+
+  <!-- Knowledge Management & ML Operations Panel -->
+  <div class="panel">
+    <div class="row" style="justify-content: space-between;">
+      <h2>2. Knowledge Management &amp; ML Pipeline</h2>
+      <button class="secondary" onclick="refreshKnowledgeStatus()">Refresh Status</button>
+    </div>
+
+    <div class="grid" id="kb-stats-grid">
+      <div class="stat-card"><div class="stat-label">Vector DB Status</div><div class="stat-value" id="vdb-status">—</div></div>
+      <div class="stat-card"><div class="stat-label">Indexed RAG Documents</div><div class="stat-value" id="vdb-total">—</div></div>
+      <div class="stat-card"><div class="stat-label">Active ML Model</div><div class="stat-value" id="ml-best">—</div></div>
+      <div class="stat-card"><div class="stat-label">Agent Execution Mode</div><div class="stat-value" id="llm-mode">—</div></div>
+    </div>
+
+    <div class="row" style="margin-top: 10px;">
+      <label for="profile-select"><small>Profile:</small></label>
+      <select id="profile-select">
+        <option value="sample" selected>sample (lightweight)</option>
+        <option value="full">full (complete)</option>
+      </select>
+      <button onclick="startJob('/api/jobs/download', {profile: el('profile-select').value, confirm_large: false})">Download datasets</button>
+      <button onclick="startJob('/api/jobs/preprocess', {profile: el('profile-select').value})">Preprocess datasets</button>
+      <button onclick="startJob('/api/jobs/train-ml', {profile: el('profile-select').value})">Train detection models</button>
+      <button onclick="startJob('/api/jobs/build-kb', {rebuild: false})">Build knowledge base</button>
+      <button onclick="startJob('/api/jobs/sync-knowledge', {profile: el('profile-select').value, reindex: true})">Sync threat intelligence</button>
+    </div>
+
+    <div id="job-panel" style="display:none; margin-top: 10px;">
+      <strong id="job-title">Background Job</strong>
+      <pre id="job-logs"></pre>
+    </div>
+
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Dataset / Source</th>
+            <th>Download Status</th>
+            <th>Size</th>
+            <th>Records</th>
+            <th>Preprocessing</th>
+            <th>Model / Collection</th>
+            <th>Version &amp; Last Sync</th>
+            <th>Source &amp; Errors</th>
+          </tr>
+        </thead>
+        <tbody id="kb-table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Model Analytics & Evaluation Panel -->
+  <div class="panel">
+    <div class="row" style="justify-content: space-between;">
+      <h2>3. Model Analytics &amp; ML Evaluation</h2>
+      <div class="row">
+        <button class="secondary" onclick="refreshModelAnalytics()">Refresh Model Analytics</button>
+        <button onclick="startModelTraining()">Train Models (Sample)</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="stat-card"><div class="stat-label">Model Status</div><div class="stat-value" id="ma-status">—</div></div>
+      <div class="stat-card"><div class="stat-label">Active Best Model</div><div class="stat-value" id="ma-best">—</div></div>
+      <div class="stat-card"><div class="stat-label">Model Version</div><div class="stat-value" style="font-size:14px;" id="ma-version">—</div></div>
+      <div class="stat-card"><div class="stat-label">Last Trained</div><div class="stat-value" style="font-size:14px;" id="ma-trained">—</div></div>
+    </div>
+    <p><small id="ma-rationale"></small></p>
+
+    <div id="ma-train-panel" style="display:none; margin:10px 0;">
+      <strong id="ma-train-title">Training Progress</strong>
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:6px; height:14px; margin:6px 0; overflow:hidden;">
+        <div id="ma-train-bar" style="background:#38bdf8; height:100%; width:0%; transition:width 0.3s;"></div>
+      </div>
+      <pre id="ma-train-logs"></pre>
+    </div>
+
+    <h3>Available Datasets Validation</h3>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr><th>Dataset</th><th>Validation Status</th><th>Files</th><th>CSV Records</th><th>Trainable</th><th>Labels / Blocker</th></tr>
+        </thead>
+        <tbody id="ma-datasets-body"></tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top:16px;">Model Comparison</h3>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>Macro F1</th><th>Weighted F1</th><th>FPR</th><th>FNR</th><th>Latency (ms/sample)</th><th>Train Time (s)</th>
+          </tr>
+        </thead>
+        <tbody id="ma-compare-body"></tbody>
+      </table>
+    </div>
+
+    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-top:14px;">
+      <div class="stat-card">
+        <div class="stat-label">Confusion Matrix (Best Classifier)</div>
+        <div id="ma-cm-box" style="overflow-x:auto; margin-top:8px;"></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Top Feature Importances</div>
+        <div id="ma-fi-box" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:16px;">Live Inference Tester (<code>POST /api/models/predict</code>)</h3>
+    <textarea id="ma-predict-input" rows="4" style="width:100%; background:#162033; color:#e2e8f0; border:1px solid #475569; border-radius:7px; padding:8px; font-family:monospace; font-size:12px;">[{"dst_port": 22, "protocol": "6", "flow_duration": 150000, "tot_fwd_pkts": 22, "tot_bwd_pkts": 18, "totlen_fwd_pkts": 1920, "totlen_bwd_pkts": 2400}]</textarea>
+    <div class="row" style="margin-top:6px;">
+      <button onclick="runModelPredict()">Run Real ML Inference</button>
+    </div>
+    <pre id="ma-predict-out">Run inference to inspect predicted threat category, class probabilities, and anomaly score.</pre>
+
+    <details style="margin-top:12px;">
+      <summary style="cursor:pointer; font-weight:600;">Exploratory Data Analysis Visualizations (<code>reports/eda/</code>)</summary>
+      <div id="ma-eda-gallery" class="grid" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-top:10px;"></div>
+    </details>
+  </div>
+
+  <!-- Knowledge Intelligence & Agentic RAG Panel -->
+  <div class="panel">
+    <div class="row" style="justify-content: space-between;">
+      <h2>4. Knowledge Intelligence &amp; Agentic RAG</h2>
+      <div class="row">
+        <button class="secondary" onclick="refreshKnowledgeIntelligence()">Refresh Intelligence</button>
+        <button onclick="startSyncJob('/api/knowledge/sync', {profile: el('profile-select').value, reindex: true})">Sync Threat Intel</button>
+        <button onclick="startSyncJob('/api/knowledge/reindex', {rebuild: false})">Incremental Reindex</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="stat-card"><div class="stat-label">Total Indexed Docs</div><div class="stat-value" id="ki-total">—</div></div>
+      <div class="stat-card"><div class="stat-label">Embedding Model</div><div class="stat-value" style="font-size:13px;" id="ki-embed">—</div></div>
+      <div class="stat-card"><div class="stat-label">Last Retrieval Latency</div><div class="stat-value" id="ki-latency">—</div></div>
+      <div class="stat-card"><div class="stat-label">Agent Execution Mode</div><div class="stat-value" style="font-size:14px;" id="ki-agent-mode">—</div></div>
+    </div>
+
+    <div id="ki-sync-panel" style="display:none; margin:10px 0;">
+      <strong id="ki-sync-title">Knowledge Sync</strong>
+      <div style="background:#0f172a; border:1px solid #334155; border-radius:6px; height:12px; margin:6px 0; overflow:hidden;">
+        <div id="ki-sync-bar" style="background:#22c55e; height:100%; width:0%; transition:width 0.3s;"></div>
+      </div>
+      <pre id="ki-sync-logs"></pre>
+    </div>
+
+    <div class="grid" id="ki-collections-grid"></div>
+
+    <h3 style="margin-top:14px;">Hybrid Knowledge Search, CVE &amp; MITRE Lookup</h3>
+    <div class="row">
+      <input id="rag-query" type="text" style="flex:1; min-width:240px;" placeholder="Query (e.g. CVE-2021-44228, T1110, or defensive measures for failed logins)">
+      <select id="rag-collection">
+        <option value="">All collections</option>
+        <option value="mitre_attack">mitre_attack</option>
+        <option value="vulnerability_intelligence">vulnerability_intelligence</option>
+        <option value="cisa_kev">cisa_kev</option>
+        <option value="security_policies">security_policies</option>
+        <option value="detection_rules">detection_rules</option>
+        <option value="historical_incidents">historical_incidents</option>
+      </select>
+      <select id="rag-mode">
+        <option value="hybrid" selected>hybrid (Vector+BM25+RRF)</option>
+        <option value="vector">vector</option>
+        <option value="bm25">bm25</option>
+        <option value="exact">exact ID</option>
+      </select>
+      <button onclick="runRagQuery()">Search</button>
+      <button class="secondary" onclick="quickLookup('CVE-2021-44228', 'vulnerability_intelligence')">CVE-2021-44228</button>
+      <button class="secondary" onclick="quickLookup('T1110', 'mitre_attack')">MITRE T1110</button>
+    </div>
+    <p id="rag-error" style="color:#fca5a5;"></p>
+    <div id="rag-results"></div>
+
+    <h3 style="margin-top:16px;">Agent Reasoning &amp; Specialized Agents</h3>
+    <div id="ki-agents-box"></div>
+    <div class="row" style="margin-top:10px;">
+      <input id="trace-incident-id" type="text" placeholder="Incident ID for evidence/trace inspection">
+      <button class="secondary" onclick="inspectIncidentEvidence()">Inspect Evidence &amp; Trace</button>
+    </div>
+    <pre id="ki-evidence-pre" style="display:none;"></pre>
+  </div>
+
+  <!-- Agent Operations Centre -->
+  <div class="panel" id="agent-ops-panel">
+    <div class="row" style="justify-content: space-between; align-items: center;">
+      <div>
+        <h2>5. Agent Operations Centre</h2>
+        <span class="muted" id="ops-auth-note">Localhost single-user MVP; operational actions remain simulated unless separately authorized.</span>
+      </div>
+      <div class="row">
+        <button class="secondary" onclick="refreshAgentOps()">Refresh Operations</button>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top: 12px;">
+      <div class="card"><div class="muted">Active Investigations</div><div class="big" id="ops-active-count">-</div></div>
+      <div class="card"><div class="muted">Completed Investigations</div><div class="big" id="ops-completed-count">-</div></div>
+      <div class="card"><div class="muted">Pending Approvals</div><div class="big" id="ops-pending-count">-</div></div>
+      <div class="card"><div class="muted">Failed / Cancelled</div><div class="big" id="ops-failed-count">-</div></div>
+      <div class="card"><div class="muted">LLM Provider / Mode</div><div class="big" id="ops-llm-mode" style="font-size:1.1rem;">-</div></div>
+    </div>
+
+    <div style="margin-top: 14px; border: 1px solid #263143; border-radius: 8px; padding: 12px; background: #0d131f;">
+      <h3 style="margin-top:0;">Launch Asynchronous Investigation</h3>
+      <div class="row" style="gap: 8px; flex-wrap: wrap;">
+        <input id="ops-objective" type="text" placeholder="Investigation objective (e.g., Investigate SSH brute-force or CVE-2021-44228)" style="flex: 2; min-width: 240px;" value="Investigate repeated SSH failed logins and brute-force patterns" />
+        <select id="ops-asset-importance">
+          <option value="standard">Asset: Standard</option>
+          <option value="high" selected>Asset: High</option>
+          <option value="critical">Asset: Critical</option>
+          <option value="low">Asset: Low</option>
+        </select>
+        <label class="row" style="gap:4px;"><input id="ops-is-demo" type="checkbox" checked /> Demo Investigation</label>
+        <label class="row" style="gap:4px;"><input id="ops-interrupt" type="checkbox" checked /> Pause for Approval</label>
+        <button onclick="startAsyncInvestigation()">Start Investigation</button>
+      </div>
+      <div style="margin-top: 8px;">
+        <textarea id="ops-log-lines" rows="3" style="width:100%;" placeholder="Optional raw security log lines (one per line)">Failed password for invalid user admin from 185.220.101.4 port 51234 ssh2
+Failed password for root from 185.220.101.4 port 51235 ssh2
+Accepted password for ops from 10.0.0.12 port 40012 ssh2</textarea>
+      </div>
+      <div id="ops-stream-status" class="muted" style="margin-top: 6px;">Idle. Start or select an investigation to inspect live status.</div>
+    </div>
+
+    <div class="grid" style="margin-top: 14px; grid-template-columns: 1fr 1fr; gap: 12px;">
+      <div>
+        <h3>Agent Availability &amp; Tool Registry</h3>
+        <div id="ops-agent-availability" class="muted">Loading agents...</div>
+        <div id="ops-tool-registry" class="muted" style="margin-top: 8px;">Loading tools...</div>
+      </div>
+      <div>
+        <h3>Human-in-the-Loop Approvals</h3>
+        <div id="ops-approvals-list" class="muted">Loading approvals...</div>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <h3>Investigations History</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Investigation</th>
+              <th>Objective</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Mode</th>
+              <th>Duration</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="ops-investigations-tbody">
+            <tr><td colspan="7" class="muted">Loading investigations...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ops-detail-card" style="margin-top: 14px; display:none; border: 1px solid #263143; border-radius: 8px; padding: 12px; background: #0d131f;">
+      <div class="row" style="justify-content: space-between;">
+        <h3 style="margin:0;">Investigation Telemetry: <span id="ops-detail-id">-</span></h3>
+        <span id="ops-detail-badges"></span>
+      </div>
+      <div class="grid" style="margin-top:10px; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div>
+          <strong>Dynamic Execution Path &amp; Plan</strong>
+          <pre id="ops-detail-plan" style="max-height:200px; overflow:auto;">-</pre>
+        </div>
+        <div>
+          <strong>Risk Classification &amp; Recommendations</strong>
+          <pre id="ops-detail-risk" style="max-height:200px; overflow:auto;">-</pre>
+        </div>
+        <div>
+          <strong>Agent Execution Timeline</strong>
+          <pre id="ops-detail-timeline" style="max-height:220px; overflow:auto;">-</pre>
+        </div>
+        <div>
+          <strong>Tool Execution History &amp; Evidence</strong>
+          <pre id="ops-detail-tools" style="max-height:220px; overflow:auto;">-</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Security Monitoring Centre -->
+  <div class="panel" id="live-monitoring-panel">
+    <div class="row" style="justify-content: space-between; align-items: center;">
+      <div>
+        <h2>6. Live Security Monitoring Centre</h2>
+        <span class="muted">Authorized Windows Event Log, incremental file log tailing, bounded queue, unknown-threat OOD layers &amp; controlled dataset replay.</span>
+      </div>
+      <div class="row">
+        <button onclick="controlMonitoring('start')">Start Monitoring</button>
+        <button class="secondary" onclick="controlMonitoring('pause')">Pause</button>
+        <button class="secondary" onclick="controlMonitoring('resume')">Resume</button>
+        <button class="secondary" onclick="controlMonitoring('stop')">Stop</button>
+        <button class="secondary" onclick="refreshMonitoringCentre()">Refresh</button>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:12px;">
+      <div class="stat-card"><div class="stat-label">Monitoring Status</div><div class="stat-value" id="mon-status">—</div></div>
+      <div class="stat-card"><div class="stat-label">Total Monitored Events</div><div class="stat-value" id="mon-total-events">—</div></div>
+      <div class="stat-card"><div class="stat-label">Queue Depth / Workers</div><div class="stat-value" id="mon-queue-depth">—</div></div>
+      <div class="stat-card"><div class="stat-label">Suspicious / Unknown Anomalies</div><div class="stat-value" id="mon-suspicious-unknown">—</div></div>
+      <div class="stat-card"><div class="stat-label">Collector Health / Last Poll</div><div class="stat-value" id="mon-health" style="font-size:13px;">—</div></div>
+      <div class="stat-card"><div class="stat-label">Active LLM Mode</div><div class="stat-value" id="mon-llm-mode" style="font-size:13px;">—</div></div>
+    </div>
+
+    <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px;">
+      <div style="border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--card);">
+        <h3 style="margin-top:0;">Authorized Sources &amp; Log Upload</h3>
+        <div class="row">
+          <label><input type="checkbox" id="mon-ch-app" checked /> Windows Application</label>
+          <label><input type="checkbox" id="mon-ch-sys" checked /> Windows System</label>
+          <label><input type="checkbox" id="mon-ch-sec" /> Windows Security (ACL Auth)</label>
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <input id="mon-interval" type="number" value="30" min="5" max="3600" style="width:90px;" /> <span class="muted">sec interval</span>
+          <input id="mon-log-files" type="text" placeholder="Authorized log path (e.g. logs/app.log)" style="flex:1;" />
+        </div>
+        <div style="margin-top:8px;">
+          <textarea id="mon-ingest-text" rows="3" style="width:100%;" placeholder="Submit live CSV, JSON, JSONL, or Apache/SSH log lines"></textarea>
+          <div class="row" style="margin-top:4px;">
+            <select id="mon-ingest-format">
+              <option value="auto">Auto Detect Format</option>
+              <option value="text">Plain Text / Apache / SSH</option>
+              <option value="json">JSON / JSONL</option>
+              <option value="csv">CSV</option>
+            </select>
+            <button onclick="ingestMonitoringLogs()">Ingest Events</button>
+          </div>
+        </div>
+        <div id="mon-action-msg" class="muted" style="margin-top:6px;">Ready. Monitoring starts disabled until authorized.</div>
+      </div>
+
+      <div style="border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--card);">
+        <h3 style="margin-top:0;">Controlled Dataset Replay (REPLAY / DEMO)</h3>
+        <div class="row">
+          <select id="replay-dataset">
+            <option value="demo_csv">demo.csv (DEMO)</option>
+            <option value="loghub">LogHub Normalized Logs (REPLAY)</option>
+            <option value="cicids2018">CICIDS2018 Traffic Flows (REPLAY)</option>
+          </select>
+          <input id="replay-speed" type="number" value="5" step="0.5" min="0.5" max="50" style="width:80px;" /> <span class="muted">ev/s</span>
+          <input id="replay-limit" type="number" value="12" min="1" max="500" style="width:80px;" /> <span class="muted">limit</span>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <button onclick="replayControl('start')">Start Replay</button>
+          <button class="secondary" onclick="replayControl('pause')">Pause</button>
+          <button class="secondary" onclick="replayControl('resume')">Resume</button>
+          <button class="secondary" onclick="replayControl('stop')">Stop</button>
+          <button class="secondary" onclick="connectEventStream()">Connect SSE Feed</button>
+        </div>
+        <div id="replay-status-text" class="muted" style="margin-top:8px;">Replay stopped. Replayed events are labeled DEMO/REPLAY.</div>
+        <div id="mon-distributions" class="muted" style="margin-top:8px; font-size:12px;">Distributions: —</div>
+      </div>
+    </div>
+
+    <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px;">
+      <div>
+        <h3>Alert Timeline &amp; Acknowledgements</h3>
+        <div id="mon-alerts-list" class="muted">No monitoring alerts recorded.</div>
+      </div>
+      <div>
+        <h3>Real-Time Security Event Feed</h3>
+        <div style="overflow-x:auto; max-height:280px; overflow-y:auto;">
+          <table>
+            <thead>
+              <tr><th>Mode</th><th>Source</th><th>Category / Type</th><th>Outcome &amp; Details</th></tr>
+            </thead>
+            <tbody id="mon-events-tbody">
+              <tr><td colspan="4" class="muted">Waiting for events...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Agent & Download Execution Logs -->
+  <div class="panel">
+    <div class="row" style="justify-content: space-between;">
+      <h2>7. Agent Execution &amp; Acquisition Logs</h2>
+      <button class="secondary" onclick="loadAgentLogs()">Refresh Logs</button>
+    </div>
+    <pre id="agent-logs-pre">Loading logs...</pre>
+  </div>
+</main>
+
+<script>
+const el = id => document.getElementById(id);
+const make = (tag, text, cls) => {
+  const n = document.createElement(tag);
+  if (text !== undefined) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+};
+
+async function api(url, body) {
+  const opts = body === undefined ? {} : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  };
+  const r = await fetch(url, opts);
+  const j = await r.json();
+  if (!r.ok) throw Error(JSON.stringify(j.detail || j));
+  return j;
+}
+
+async function act(url, body = {}) {
+  try {
+    el('msg').textContent = JSON.stringify(await api(url, body));
+    await refresh();
+    await loadAgentLogs();
+  } catch (e) {
+    el('msg').textContent = 'Error: ' + e.message;
+  }
+}
+
+async function upload() {
+  const f = el('file').files[0];
+  if (!f) return;
+  await act('/api/upload', { csv: await f.text() });
+}
+
+async function refresh() {
+  try {
+    const d = await api('/api/incidents');
+    el('summary').textContent = `${d.events} events · ${d.incidents.length} incidents · ${d.incidents.filter(x => x.status === 'Pending').length} pending`;
+    el('list').replaceChildren();
+    for (const p of d.incidents) {
+      const a = make('article', '');
+      a.append(
+        make('h3', `${p.severity} / ${p.kind} — Score ${p.score} (Mode: ${p.execution_mode || 'deterministic_fallback'})`),
+        make('p', `Account: ${p.account} · IP: ${p.ip} · Status: ${p.status} · Confidence: ${p.confidence ?? 'N/A'} · MITRE: ${(p.mitre_techniques || []).join(', ') || 'None'}`),
+        make('p', p.recommendation)
+      );
+      const details = make('details', '');
+      details.append(
+        make('summary', 'Investigation trace, ML detection & cited evidence'),
+        make('pre', JSON.stringify({
+          trace: p.trace,
+          ml_detection: p.ml_detection,
+          confirmed_findings: p.confirmed_findings,
+          hypotheses: p.hypotheses,
+          risk_justification: p.risk_justification,
+          missing_evidence: p.missing_evidence,
+          proposed_actions: p.proposed_actions,
+          knowledge: p.knowledge,
+          events: p.events
+        }, null, 2))
+      );
+      a.append(details);
+      if (p.status === 'Pending') {
+        for (const action of ['Approved', 'Rejected']) {
+          const b = make('button', action + ' (record only)');
+          b.onclick = () => act('/api/incidents/' + p.id + '/decision', { action });
+          a.append(b);
+        }
+      }
+      const link = make('a', 'Download PDF report');
+      link.href = '/api/incidents/' + p.id + '/report';
+      a.append(link);
+
+      const fbBtn = make('button', 'Validate & Store to Memory', 'secondary');
+      fbBtn.onclick = () => submitFeedback(p.id);
+      const inspBtn = make('button', 'Inspect Trace & Evidence', 'secondary');
+      inspBtn.onclick = () => { el('trace-incident-id').value = p.id; inspectIncidentEvidence(); };
+      a.append(fbBtn, inspBtn);
+      el('list').append(a);
+    }
+  } catch (e) {
+    el('msg').textContent = e.message;
+  }
+}
+
+function statusBadge(status) {
+  const s = (status || '').toLowerCase();
+  let cls = 'badge badge-warn';
+  if (['downloaded', 'preprocessed', 'trained', 'ready', 'chunked_and_normalized'].includes(s)) cls = 'badge badge-ok';
+  if (['blocked', 'failed', 'error'].includes(s)) cls = 'badge badge-err';
+  return make('span', status || 'unknown', cls);
+}
+
+async function refreshKnowledgeStatus() {
+  try {
+    const data = await api('/api/knowledge/status');
+    el('vdb-status').textContent = `${data.vector_db.status} (${Object.keys(data.vector_db.collections || {}).length} cols)`;
+    el('vdb-total').textContent = String(data.vector_db.total_documents || 0);
+
+    const activeDs = data.ml_summary && data.ml_summary.active_dataset;
+    const dsMetrics = activeDs && data.ml_summary.datasets && data.ml_summary.datasets[activeDs];
+    if (dsMetrics) {
+      const acc = dsMetrics.best_test_metrics ? (dsMetrics.best_test_metrics.accuracy * 100).toFixed(2) + '%' : '';
+      el('ml-best').textContent = `${dsMetrics.best_model} (${activeDs} ${acc})`;
+    } else {
+      el('ml-best').textContent = 'Not trained';
+    }
+
+    el('llm-mode').textContent = data.llm && data.llm.api_key_configured
+      ? `${data.llm.provider}/${data.llm.model} (LLM)`
+      : 'deterministic_fallback';
+
+    const tbody = el('kb-table-body');
+    tbody.replaceChildren();
+    for (const s of data.sources) {
+      const tr = make('tr');
+      const tdName = make('td');
+      tdName.append(make('strong', s.name), make('br'), make('small', s.kind));
+
+      const tdDl = make('td');
+      tdDl.append(statusBadge(s.download_status));
+
+      const mb = ((s.size_bytes || 0) / (1024 * 1024)).toFixed(2) + ' MB';
+      const tdSize = make('td', mb);
+      const tdRec = make('td', String(s.record_count || 0));
+
+      const tdPrep = make('td');
+      tdPrep.append(statusBadge(s.preprocessing_status));
+      if (s.processed_records) {
+        tdPrep.append(make('br'), make('small', `${s.processed_records} processed`));
+      }
+
+      const tdModel = make('td');
+      if (s.kind === 'dataset') {
+        tdModel.append(statusBadge(s.model_training_status));
+        if (s.best_model) {
+          tdModel.append(make('br'), make('small', `${s.best_model} (acc=${((s.best_accuracy || 0) * 100).toFixed(1)}%)`));
+        }
+      } else {
+        tdModel.append(make('small', `${s.indexed_collection}: ${s.indexed_documents} docs`));
+      }
+
+      const tdVer = make('td');
+      tdVer.append(make('small', `${s.version || '—'}\n${s.last_synced ? s.last_synced.slice(0, 19) + 'Z' : 'Never'}`));
+
+      const tdSrc = make('td');
+      const a = make('a', 'Official Source');
+      a.href = s.source_url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      tdSrc.append(a);
+      if (s.error) {
+        tdSrc.append(make('br'), make('small', s.error));
+      }
+
+      tr.append(tdName, tdDl, tdSize, tdRec, tdPrep, tdModel, tdVer, tdSrc);
+      tbody.append(tr);
+    }
+  } catch (e) {
+    el('msg').textContent = 'Knowledge status error: ' + e.message;
+  }
+}
+
+let activePoll = null;
+async function startJob(url, payload) {
+  try {
+    const res = await api(url, payload);
+    el('job-panel').style.display = 'block';
+    el('job-title').textContent = `Job ${res.job_id} (${res.job_type}): ${res.status}`;
+    el('job-logs').textContent = 'Starting...';
+    if (activePoll) clearInterval(activePoll);
+    activePoll = setInterval(async () => {
+      try {
+        const j = await api('/api/jobs/' + res.job_id);
+        el('job-title').textContent = `Job ${j.job_id} (${j.job_type}): ${j.status}`;
+        el('job-logs').textContent = (j.logs || []).join('\n') + (j.error ? '\nERROR: ' + j.error : '');
+        if (j.status === 'completed' || j.status === 'failed') {
+          clearInterval(activePoll);
+          activePoll = null;
+          await refreshKnowledgeStatus();
+          await loadAgentLogs();
+        }
+      } catch (err) {
+        clearInterval(activePoll);
+      }
+    }, 1500);
+  } catch (e) {
+    el('msg').textContent = 'Job error: ' + e.message;
+  }
+}
+
+async function quickLookup(term, col) {
+  el('rag-query').value = term;
+  el('rag-collection').value = col || '';
+  await runRagQuery();
+}
+
+async function runRagQuery() {
+  const q = el('rag-query').value.trim();
+  if (!q) return;
+  const col = el('rag-collection').value;
+  const mode = el('rag-mode').value || 'hybrid';
+  el('rag-error').textContent = '';
+  const container = el('rag-results');
+  container.replaceChildren(make('small', 'Executing hybrid retrieval...'));
+  try {
+    const payload = { query: q, top_k: 5, similarity_threshold: 0.20, mode };
+    if (col) payload.collections = [col];
+    const data = await api('/api/knowledge/search', payload);
+    el('ki-latency').textContent = data.retrieval_latency_ms ? `${data.retrieval_latency_ms} ms` : '0 ms';
+    container.replaceChildren();
+    if (!data.ok && data.error) {
+      el('rag-error').textContent = data.error;
+    }
+    if (!data.results || data.results.length === 0) {
+      container.append(make('p', 'Insufficient knowledge matched threshold (no fabricated citations returned).'));
+      return;
+    }
+    for (const hit of data.results) {
+      const box = make('div', '', 'rag-hit');
+      const header = make(
+        'div',
+        `[${hit.collection} | ${hit.retrieval_mode}] ${hit.document_title || hit.source_name} · score=${hit.retrieval_score} (vec=${hit.vector_similarity}, bm25=${hit.bm25_score}) · ${hit.cve_id || hit.mitre_technique_id || hit.severity}`
+      );
+      header.style.fontWeight = '700';
+      const link = make('a', hit.source_url || hit.document_id);
+      link.href = hit.source_url || '#';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      const body = make('pre', hit.excerpt);
+      box.append(header, link, body);
+      container.append(box);
+    }
+  } catch (e) {
+    el('rag-error').textContent = 'Query error: ' + e.message;
+    container.replaceChildren();
+  }
+}
+
+async function refreshKnowledgeIntelligence() {
+  try {
+    const [colData, srcData, agData] = await Promise.all([
+      api('/api/knowledge/collections'),
+      api('/api/knowledge/sources'),
+      api('/api/agents/status')
+    ]);
+    el('ki-total').textContent = String(colData.total_documents || 0);
+    el('ki-embed').textContent = colData.embedding_model || '—';
+    el('ki-agent-mode').textContent = agData.execution_mode || 'deterministic_fallback';
+
+    const grid = el('ki-collections-grid');
+    grid.replaceChildren();
+    for (const [cname, cnt] of Object.entries(colData.collections || {})) {
+      const card = make('div', '', 'stat-card');
+      card.append(make('div', cname, 'stat-label'), make('div', String(cnt), 'stat-value'));
+      grid.append(card);
+    }
+
+    const agBox = el('ki-agents-box');
+    agBox.replaceChildren();
+    const tbl = make('table');
+    const thead = make('thead');
+    const htr = make('tr');
+    htr.append(make('th', 'Agent'), make('th', 'Role'), make('th', 'Assigned Sources'));
+    thead.append(htr);
+    tbl.append(thead);
+    const tb = make('tbody');
+    for (const ag of (agData.agents || [])) {
+      const tr = make('tr');
+      tr.append(make('td', ag.name), make('td', ag.role), make('td', (ag.sources || []).join(', ')));
+      tb.append(tr);
+    }
+    tbl.append(tb);
+    agBox.append(tbl);
+  } catch (e) {
+    el('rag-error').textContent = 'Knowledge intelligence error: ' + e.message;
+  }
+}
+
+let syncPoll = null;
+async function startSyncJob(url, payload) {
+  try {
+    const res = await api(url, payload);
+    el('ki-sync-panel').style.display = 'block';
+    el('ki-sync-title').textContent = `Job ${res.job_id} (${res.job_type}): ${res.status}`;
+    el('ki-sync-bar').style.width = '10%';
+    if (syncPoll) clearInterval(syncPoll);
+    syncPoll = setInterval(async () => {
+      try {
+        const j = await api('/api/knowledge/sync/progress?job_id=' + encodeURIComponent(res.job_id));
+        const pct = j.progress_percent || 0;
+        el('ki-sync-title').textContent = `Job ${j.job_id}: ${j.status} (${pct}%)`;
+        el('ki-sync-bar').style.width = pct + '%';
+        el('ki-sync-logs').textContent = (j.logs || []).join('\n') + (j.error ? '\nERROR: ' + j.error : '');
+        if (j.status === 'completed' || j.status === 'failed') {
+          clearInterval(syncPoll);
+          syncPoll = null;
+          await refreshKnowledgeIntelligence();
+          await refreshKnowledgeStatus();
+        }
+      } catch (err) {
+        clearInterval(syncPoll);
+      }
+    }, 1200);
+  } catch (e) {
+    el('rag-error').textContent = 'Sync job error: ' + e.message;
+  }
+}
+
+async function inspectIncidentEvidence() {
+  const id = el('trace-incident-id').value.trim();
+  if (!id) return;
+  const pre = el('ki-evidence-pre');
+  pre.style.display = 'block';
+  try {
+    const [ev, tr] = await Promise.all([
+      api('/api/incidents/' + encodeURIComponent(id) + '/evidence'),
+      api('/api/agents/traces/' + encodeURIComponent(id))
+    ]);
+    pre.textContent = JSON.stringify({ trace: tr, evidence: ev }, null, 2);
+  } catch (e) {
+    pre.textContent = 'Inspection error: ' + e.message;
+  }
+}
+
+async function submitFeedback(incidentId) {
+  const comment = prompt('Enter analyst validation note for incident ' + incidentId + ':', 'Validated by analyst');
+  if (comment === null) return;
+  try {
+    const res = await api('/api/incidents/' + encodeURIComponent(incidentId) + '/feedback', {
+      feedback_type: 'validated',
+      comment,
+      approved_actions: ['review_evidence_and_timeline']
+    });
+    el('msg').textContent = JSON.stringify(res);
+    await refreshKnowledgeIntelligence();
+  } catch (e) {
+    el('msg').textContent = 'Feedback error: ' + e.message;
+  }
+}
+
+async function loadAgentLogs() {
+  try {
+    const data = await api('/api/logs/agents');
+    el('agent-logs-pre').textContent = JSON.stringify(data, null, 2);
+  } catch (e) {
+    el('agent-logs-pre').textContent = 'Log load error: ' + e.message;
+  }
+}
+
+async function refreshModelAnalytics() {
+  try {
+    const [dsData, stData, metData, edaData] = await Promise.all([
+      api('/api/datasets/status'),
+      api('/api/models/status'),
+      api('/api/models/metrics'),
+      api('/api/eda/plots')
+    ]);
+
+    el('ma-status').textContent = stData.status || 'unknown';
+    el('ma-best').textContent = stData.best_model ? `${stData.best_model} (${stData.active_dataset})` : 'Not trained';
+    el('ma-version').textContent = stData.model_version || '—';
+    el('ma-trained').textContent = stData.trained_at ? stData.trained_at.slice(0, 19) + 'Z' : '—';
+    el('ma-rationale').textContent = stData.selection_rationale || '';
+
+    // Datasets validation table
+    const dsBody = el('ma-datasets-body');
+    dsBody.replaceChildren();
+    const valDs = (dsData.validation && dsData.validation.datasets) || {};
+    for (const [k, info] of Object.entries(valDs)) {
+      const tr = make('tr');
+      const labelsText = info.labels && Object.keys(info.labels).length
+        ? Object.entries(info.labels).map(([l, c]) => `${l}:${c}`).join(', ')
+        : (info.manifest_blocker || '—');
+      const tdStatus = make('td');
+      tdStatus.append(statusBadge(info.validation_status));
+      tr.append(
+        make('td', k),
+        tdStatus,
+        make('td', `${info.valid_files}/${info.file_count}`),
+        make('td', String(info.total_csv_records || 0)),
+        make('td', String(Boolean(info.ready_for_training))),
+        make('td', labelsText)
+      );
+      dsBody.append(tr);
+    }
+
+    // Model comparison table
+    const cmpBody = el('ma-compare-body');
+    cmpBody.replaceChildren();
+    const evalDoc = metData.evaluation || {};
+    const modelsMap = evalDoc.models || {};
+    const fmt = v => (v === undefined || v === null) ? '—' : Number(v).toFixed(4);
+    for (const [mName, mData] of Object.entries(modelsMap)) {
+      const tm = mData.test_metrics || {};
+      const tr = make('tr');
+      const isSup = mName !== 'isolation_forest';
+      const isBest = mName === evalDoc.best_model;
+      tr.append(
+        make('td', isBest ? `${mName} (BEST)` : mName),
+        make('td', fmt(tm.accuracy)),
+        make('td', fmt(isSup ? tm.precision_weighted : tm.precision)),
+        make('td', fmt(isSup ? tm.recall_weighted : tm.recall)),
+        make('td', isSup ? fmt(tm.f1_macro) : '—'),
+        make('td', fmt(isSup ? tm.f1_weighted : tm.f1_score)),
+        make('td', fmt(tm.false_positive_rate)),
+        make('td', fmt(tm.false_negative_rate)),
+        make('td', tm.inference_latency_ms_per_sample !== undefined ? String(tm.inference_latency_ms_per_sample) : '—'),
+        make('td', mData.train_duration_seconds !== undefined ? String(mData.train_duration_seconds) : '—')
+      );
+      cmpBody.append(tr);
+    }
+
+    // Confusion matrix
+    const cmBox = el('ma-cm-box');
+    cmBox.replaceChildren();
+    const bestTest = evalDoc.best_test_metrics || {};
+    if (bestTest.confusion_matrix && bestTest.class_names) {
+      const tbl = make('table');
+      const thead = make('thead');
+      const htr = make('tr');
+      htr.append(make('th', 'True \\ Pred'), ...bestTest.class_names.map(c => make('th', c)));
+      thead.append(htr);
+      tbl.append(thead);
+      const tb = make('tbody');
+      bestTest.confusion_matrix.forEach((row, i) => {
+        const tr = make('tr');
+        tr.append(make('td', bestTest.class_names[i]));
+        row.forEach(val => tr.append(make('td', String(val))));
+        tb.append(tr);
+      });
+      tbl.append(tb);
+      cmBox.append(tbl);
+    } else {
+      cmBox.textContent = 'No confusion matrix available.';
+    }
+
+    // Feature importance
+    const fiBox = el('ma-fi-box');
+    fiBox.replaceChildren();
+    const fiList = bestTest.feature_importance || [];
+    if (fiList.length) {
+      const maxImp = Math.max(...fiList.map(x => x.importance), 0.0001);
+      for (const item of fiList.slice(0, 10)) {
+        const row = make('div');
+        row.style.margin = '4px 0';
+        const lbl = make('div', `${item.feature}: ${(item.importance * 100).toFixed(2)}%`);
+        lbl.style.fontSize = '12px';
+        const barBg = make('div');
+        barBg.style.cssText = 'background:#0f172a;height:8px;border-radius:4px;overflow:hidden;';
+        const bar = make('div');
+        bar.style.cssText = `background:#38bdf8;height:100%;width:${Math.round((item.importance / maxImp) * 100)}%;`;
+        barBg.append(bar);
+        row.append(lbl, barBg);
+        fiBox.append(row);
+      }
+    } else {
+      fiBox.textContent = 'Feature importance unavailable.';
+    }
+
+    // EDA plots gallery
+    const gallery = el('ma-eda-gallery');
+    gallery.replaceChildren();
+    for (const p of (edaData.plots || [])) {
+      const fname = p.split('/').pop().split('\\').pop();
+      const card = make('div', '', 'stat-card');
+      const title = make('div', fname);
+      title.style.fontSize = '12px';
+      title.style.marginBottom = '6px';
+      const img = make('img');
+      img.src = '/reports/eda/' + encodeURIComponent(fname);
+      img.alt = fname;
+      img.style.cssText = 'width:100%; border-radius:6px; border:1px solid #334155;';
+      card.append(title, img);
+      gallery.append(card);
+    }
+  } catch (e) {
+    el('ma-rationale').textContent = 'Model analytics load error: ' + e.message;
+  }
+}
+
+let trainPoll = null;
+async function startModelTraining() {
+  try {
+    const res = await api('/api/models/train', { profile: el('profile-select').value });
+    el('ma-train-panel').style.display = 'block';
+    el('ma-train-title').textContent = `Training Job ${res.job_id}: ${res.status}`;
+    el('ma-train-bar').style.width = '5%';
+    if (trainPoll) clearInterval(trainPoll);
+    trainPoll = setInterval(async () => {
+      try {
+        const j = await api('/api/training/progress?job_id=' + encodeURIComponent(res.job_id));
+        const pct = j.progress_percent || 0;
+        el('ma-train-title').textContent = `Training Job ${j.job_id}: ${j.status} (${pct}%)`;
+        el('ma-train-bar').style.width = pct + '%';
+        el('ma-train-logs').textContent = (j.logs || []).join('\n') + (j.error ? '\nERROR: ' + j.error : '');
+        if (j.status === 'completed' || j.status === 'failed') {
+          clearInterval(trainPoll);
+          trainPoll = null;
+          await refreshModelAnalytics();
+          await refreshKnowledgeStatus();
+        }
+      } catch (err) {
+        clearInterval(trainPoll);
+      }
+    }, 1200);
+  } catch (e) {
+    el('ma-rationale').textContent = 'Training launch error: ' + e.message;
+  }
+}
+
+async function runModelPredict() {
+  try {
+    const records = JSON.parse(el('ma-predict-input').value);
+    const res = await api('/api/models/predict', { records });
+    el('ma-predict-out').textContent = JSON.stringify(res, null, 2);
+  } catch (e) {
+    el('ma-predict-out').textContent = 'Inference error: ' + e.message;
+  }
+}
+
+let activeOpsSource = null;
+
+async function refreshAgentOps() {
+  try {
+    const [invRes, aprRes, agRes, toolRes] = await Promise.all([
+      api('/api/investigations'),
+      api('/api/approvals'),
+      api('/api/agents/status'),
+      api('/api/tools/registry')
+    ]);
+    const invs = invRes.investigations || [];
+    const aprs = aprRes.approvals || [];
+
+    const activeCount = invs.filter(x => ['queued', 'running', 'waiting_for_approval'].includes(x.status)).length;
+    const completedCount = invs.filter(x => x.status === 'completed').length;
+    const failedCount = invs.filter(x => ['failed', 'cancelled'].includes(x.status)).length;
+    const pendingAprs = aprs.filter(a => a.status === 'Pending');
+
+    el('ops-active-count').textContent = String(activeCount);
+    el('ops-completed-count').textContent = String(completedCount);
+    el('ops-pending-count').textContent = String(pendingAprs.length);
+    el('ops-failed-count').textContent = String(failedCount);
+    const llmInfo = agRes.llm || {};
+    el('ops-llm-mode').textContent = `${llmInfo.provider || 'none'} (${llmInfo.execution_mode || 'deterministic_fallback'})`;
+
+    const agentsMap = agRes.agents || {};
+    el('ops-agent-availability').innerHTML = Object.entries(agentsMap)
+      .map(([name, info]) => `<div><strong>${name}</strong>: ${info.status || 'ready'}</div>`)
+      .join('') || 'No agents reported.';
+
+    const tools = toolRes.tools || [];
+    el('ops-tool-registry').innerHTML = `<strong>${toolRes.tool_count || tools.length} Registered Tools:</strong> ` +
+      tools.map(t => `<code>${t.name}</code>`).join(', ');
+
+    if (aprs.length === 0) {
+      el('ops-approvals-list').textContent = 'No approval requests recorded.';
+    } else {
+      el('ops-approvals-list').innerHTML = aprs.slice(0, 8).map(a => {
+        const actionBtns = a.status === 'Pending'
+          ? `<div class="row" style="gap:6px; margin-top:4px;">
+               <button onclick="decideApproval('${a.approval_id}', 'Approved')">Approve (Simulated)</button>
+               <button class="secondary" onclick="decideApproval('${a.approval_id}', 'Rejected')">Reject</button>
+               <button class="secondary" onclick="decideApproval('${a.approval_id}', 'Cancelled')">Cancel</button>
+             </div>`
+          : '';
+        return `<div style="padding:6px; border-bottom:1px solid #263143;">
+          <div><strong>${a.requested_action}</strong> ${statusBadge(a.status)} <span class="muted">(${a.investigation_id})</span></div>
+          <div class="muted">${a.reason || ''} | Executed: ${a.executed ? 'Yes' : 'No (Simulated)'}</div>
+          ${actionBtns}
+        </div>`;
+      }).join('');
+    }
+
+    const tbody = el('ops-investigations-tbody');
+    tbody.innerHTML = '';
+    if (invs.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="muted">No investigations yet. Launch one above.</td></tr>';
+    } else {
+      invs.slice(0, 15).forEach(inv => {
+        const tr = document.createElement('tr');
+        const demoTag = inv.is_demo ? ' <span class="badge warn">DEMO</span>' : '';
+        const cancelBtn = ['queued', 'running', 'waiting_for_approval'].includes(inv.status)
+          ? `<button class="secondary" onclick="cancelInvestigation('${inv.investigation_id}')">Cancel</button>`
+          : '';
+        tr.innerHTML = `
+          <td><code>${inv.investigation_id}</code>${demoTag}</td>
+          <td>${inv.objective || ''}</td>
+          <td>${inv.incident_type || '-'}</td>
+          <td>${statusBadge(inv.status)}</td>
+          <td>${inv.execution_mode || '-'}</td>
+          <td>${inv.duration_ms != null ? inv.duration_ms + ' ms' : '-'}</td>
+          <td class="row" style="gap:4px;">
+            <button class="secondary" onclick="inspectInvestigation('${inv.investigation_id}')">Inspect</button>
+            ${cancelBtn}
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+  } catch (err) {
+    el('ops-stream-status').textContent = 'Operations refresh error: ' + err.message;
+  }
+}
+
+async function startAsyncInvestigation() {
+  const objective = el('ops-objective').value.trim();
+  const rawLines = el('ops-log-lines').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const assetImportance = el('ops-asset-importance').value;
+  const isDemo = el('ops-is-demo').checked;
+  const enableInterrupt = el('ops-interrupt').checked;
+  if (!objective) {
+    el('ops-stream-status').textContent = 'Please provide an investigation objective.';
+    return;
+  }
+  el('ops-stream-status').textContent = 'Queueing background investigation...';
+  try {
+    const res = await api('/api/investigations/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        objective,
+        raw_log_lines: rawLines,
+        asset_importance: assetImportance,
+        is_demo: isDemo,
+        enable_interrupt: enableInterrupt
+      })
+    });
+    el('ops-stream-status').textContent = `Investigation ${res.investigation_id} ${res.status}${res.deduplicated ? ' (deduplicated)' : ''}. Streaming progress...`;
+    streamInvestigation(res.investigation_id);
+    await refreshAgentOps();
+  } catch (err) {
+    el('ops-stream-status').textContent = 'Start failed: ' + err.message;
+  }
+}
+
+function streamInvestigation(invId) {
+  if (activeOpsSource) {
+    activeOpsSource.close();
+    activeOpsSource = null;
+  }
+  try {
+    const es = new EventSource(`/api/investigations/${invId}/stream`);
+    activeOpsSource = es;
+    es.onmessage = async (ev) => {
+      try {
+        const data = JSON.parse(ev.data);
+        el('ops-stream-status').textContent = `Live stream [${invId}]: status=${data.status}, type=${data.incident_type || 'pending'}, steps=${data.trace_count ?? 0}`;
+        if (['completed', 'failed', 'cancelled', 'waiting_for_approval'].includes(data.status)) {
+          es.close();
+          activeOpsSource = null;
+          await refreshAgentOps();
+          await inspectInvestigation(invId);
+        }
+      } catch (_) {}
+    };
+    es.onerror = () => {
+      es.close();
+      activeOpsSource = null;
+    };
+  } catch (_) {}
+}
+
+async function inspectInvestigation(invId) {
+  try {
+    const [detail, plan, trace, ev] = await Promise.all([
+      api(`/api/investigations/${invId}`),
+      api(`/api/investigations/${invId}/plan`),
+      api(`/api/investigations/${invId}/trace`),
+      api(`/api/investigations/${invId}/evidence`)
+    ]);
+    el('ops-detail-card').style.display = 'block';
+    el('ops-detail-id').textContent = invId;
+    el('ops-detail-badges').innerHTML = statusBadge(detail.status) + (detail.is_demo ? ' <span class="badge warn">DEMO</span>' : '');
+    el('ops-detail-plan').textContent = JSON.stringify({
+      routing_reason: plan.routing_reason,
+      execution_path: plan.execution_path,
+      selected_agents: plan.selected_agents,
+      completed_tasks: plan.completed_tasks,
+      pending_tasks: plan.pending_tasks,
+      investigation_plan: plan.investigation_plan
+    }, null, 2);
+    el('ops-detail-risk').textContent = JSON.stringify({
+      risk_score: detail.risk_score,
+      risk_severity: detail.risk_severity,
+      approval_status: detail.approval_status,
+      recommended_actions: detail.recommended_actions || [],
+      errors: detail.errors || []
+    }, null, 2);
+    el('ops-detail-timeline').textContent = JSON.stringify(trace.agent_execution_trace || [], null, 2);
+    el('ops-detail-tools').textContent = JSON.stringify({
+      tool_execution_trace: trace.tool_execution_trace || [],
+      evidence_count: ev.evidence_count,
+      citations: ev.evidence_citations || []
+    }, null, 2);
+  } catch (err) {
+    el('ops-stream-status').textContent = 'Inspect failed: ' + err.message;
+  }
+}
+
+async function decideApproval(approvalId, decision) {
+  try {
+    const res = await api(`/api/approvals/${approvalId}/decision`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        decision,
+        analyst_id: 'dashboard_operator',
+        comments: `Decision ${decision} via Agent Operations Centre`
+      })
+    });
+    el('ops-stream-status').textContent = `Approval ${approvalId} -> ${res.status} (executed=${res.executed}). Investigation status: ${res.resumed_investigation_status || 'n/a'}`;
+    await refreshAgentOps();
+  } catch (err) {
+    el('ops-stream-status').textContent = 'Approval failed: ' + err.message;
+  }
+}
+
+async function cancelInvestigation(invId) {
+  try {
+    await api(`/api/investigations/${invId}/cancel`, { method: 'POST' });
+    el('ops-stream-status').textContent = `Cancelled investigation ${invId}.`;
+    await refreshAgentOps();
+  } catch (err) {
+    el('ops-stream-status').textContent = 'Cancel failed: ' + err.message;
+  }
+}
+
+let liveEventSource = null;
+
+async function refreshAuthStatus() {
+  try {
+    const res = await api('/api/auth/status');
+    const u = res.user;
+    el('auth-bootstrap-btn').style.display = res.users_initialized ? 'none' : 'inline-block';
+    if (u) {
+      el('auth-status-text').innerHTML = `Signed in as <strong>${u.username}</strong> (${statusBadge(u.role)})`;
+    } else if (res.users_initialized) {
+      el('auth-status-text').textContent = 'Not signed in — Administrator/Analyst login required for monitoring & approvals.';
+    } else {
+      el('auth-status-text').textContent = 'First-time setup: initialize an Administrator account or browse localhost demo.';
+    }
+  } catch (err) {
+    el('auth-status-text').textContent = 'Auth check failed: ' + err.message;
+  }
+}
+
+async function bootstrapAdminUser() {
+  const username = el('auth-user').value.trim();
+  const password = el('auth-pass').value;
+  try {
+    await api('/api/auth/bootstrap', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username, password})
+    });
+    await loginUser();
+  } catch (err) {
+    el('auth-status-text').textContent = 'Bootstrap error: ' + err.message;
+  }
+}
+
+async function loginUser() {
+  const username = el('auth-user').value.trim();
+  const password = el('auth-pass').value;
+  try {
+    await api('/api/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username, password})
+    });
+    el('auth-pass').value = '';
+    await refreshAuthStatus();
+    await refreshMonitoringCentre();
+  } catch (err) {
+    el('auth-status-text').textContent = 'Sign in failed: ' + err.message;
+  }
+}
+
+async function logoutUser() {
+  await api('/api/auth/logout', {method: 'POST'});
+  await refreshAuthStatus();
+}
+
+async function refreshMonitoringCentre() {
+  try {
+    const [st, stats, evs, alts, hlth] = await Promise.all([
+      api('/api/monitoring/status'),
+      api('/api/events/statistics'),
+      api('/api/events?limit=20'),
+      api('/api/alerts?limit=20'),
+      api('/api/monitoring/health')
+    ]);
+    const sched = st.scheduler || {};
+    const q = st.queue || {};
+    const outDist = stats.detection_outcome_distribution || {};
+    el('mon-status').textContent = (sched.status || 'stopped').toUpperCase();
+    el('mon-total-events').textContent = String(stats.total_events || 0);
+    el('mon-queue-depth').textContent = `${q.queue_depth || 0} / ${q.workers || 2} workers`;
+    const susp = outDist.known_suspicious || 0;
+    const unk = outDist.anomalous_unknown || 0;
+    el('mon-suspicious-unknown').textContent = `${susp} susp / ${unk} unknown`;
+    el('mon-health').textContent = `${hlth.status} | CPU ${hlth.resources?.cpu_percent ?? '-'}% | ${sched.last_successful_collection || 'No poll yet'}`;
+    el('mon-llm-mode').textContent = `${st.llm?.provider || 'none'} (${st.llm?.api_key_configured ? 'llm' : 'deterministic_fallback'})`;
+    el('mon-distributions').textContent = `Severity: ${JSON.stringify(stats.severity_distribution || {})} | Outcomes: ${JSON.stringify(outDist)}`;
+
+    const rep = st.replay || {};
+    el('replay-status-text').textContent = `Replay ${rep.status || 'stopped'}: ${rep.replayed_count || 0}/${rep.total_loaded || 0} (${rep.dataset || 'none'}, mode=${rep.mode_label || 'REPLAY'})`;
+
+    const alBox = el('mon-alerts-list');
+    const alerts = alts.alerts || [];
+    if (alerts.length === 0) {
+      alBox.textContent = 'No monitoring alerts recorded.';
+    } else {
+      alBox.innerHTML = alerts.slice(0, 8).map(a => {
+        const modeTag = a.is_demo ? '<span class="badge badge-warn">DEMO/REPLAY</span>' : '<span class="badge badge-ok">LIVE</span>';
+        const ackBtn = a.acknowledgement_status === 'Unacknowledged'
+          ? `<button class="secondary" onclick="acknowledgeAlert('${a.alert_id}')">Acknowledge</button>`
+          : '';
+        return `<div class="rag-hit">
+          <div>${modeTag} <strong>${a.severity}</strong> — ${a.detection_source} (${statusBadge(a.acknowledgement_status)})</div>
+          <div><small>${a.evidence_summary} | Incident: <code>${a.incident_id}</code></small></div>
+          ${ackBtn}
+        </div>`;
+      }).join('');
+    }
+
+    const tbody = el('mon-events-tbody');
+    const events = evs.events || [];
+    tbody.innerHTML = events.length === 0
+      ? '<tr><td colspan="4" class="muted">No monitored events yet.</td></tr>'
+      : events.map(ev => {
+          const modeTag = ev.mode === 'REPLAY'
+            ? '<span class="badge badge-warn">REPLAY</span>'
+            : (ev.is_demo ? '<span class="badge badge-warn">DEMO</span>' : '<span class="badge badge-ok">LIVE</span>');
+          return `<tr>
+            <td>${modeTag}</td>
+            <td>${ev.source_name}<br><small>${ev.source_ip || ev.host_identifier || ''}</small></td>
+            <td>${ev.event_category}<br><small>${ev.event_type} (${ev.severity})</small></td>
+            <td><strong>${ev.detection_outcome || ev.processing_status}</strong><br><small>${(ev.event_message || '').slice(0, 110)}</small></td>
+          </tr>`;
+        }).join('');
+  } catch (err) {
+    el('mon-action-msg').textContent = 'Monitoring refresh notice: ' + err.message;
+  }
+}
+
+async function controlMonitoring(action) {
+  const channels = [];
+  if (el('mon-ch-app').checked) channels.push('Application');
+  if (el('mon-ch-sys').checked) channels.push('System');
+  if (el('mon-ch-sec').checked) channels.push('Security');
+  const logRaw = el('mon-log-files').value.trim();
+  const logFiles = logRaw ? logRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+  const interval = parseInt(el('mon-interval').value || '30', 10);
+  try {
+    const opts = action === 'start'
+      ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({interval_seconds: interval, windows_channels: channels, log_files: logFiles})}
+      : {method: 'POST'};
+    const res = await api(`/api/monitoring/${action}`, opts);
+    el('mon-action-msg').textContent = `Monitoring ${action}: status=${res.status}`;
+    await refreshMonitoringCentre();
+  } catch (err) {
+    el('mon-action-msg').textContent = `Monitoring ${action} failed: ${err.message}`;
+  }
+}
+
+async function ingestMonitoringLogs() {
+  const raw_text = el('mon-ingest-text').value;
+  const payload_format = el('mon-ingest-format').value;
+  try {
+    const res = await api('/api/events/ingest', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({raw_text, payload_format, source_type: 'api_submission', source_name: 'dashboard_ingest'})
+    });
+    el('mon-action-msg').textContent = `Ingested ${res.enqueued} events (${res.duplicates_skipped} duplicates skipped).`;
+    setTimeout(refreshMonitoringCentre, 600);
+  } catch (err) {
+    el('mon-action-msg').textContent = 'Ingest failed: ' + err.message;
+  }
+}
+
+async function replayControl(action) {
+  try {
+    const opts = action === 'start'
+      ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+          dataset: el('replay-dataset').value,
+          speed_events_per_sec: parseFloat(el('replay-speed').value || '5'),
+          event_limit: parseInt(el('replay-limit').value || '12', 10)
+        })}
+      : {method: 'POST'};
+    const res = await api(`/api/replay/${action}`, opts);
+    el('replay-status-text').textContent = `Replay ${res.status} (${res.dataset || ''})`;
+    setTimeout(refreshMonitoringCentre, 800);
+  } catch (err) {
+    el('replay-status-text').textContent = `Replay ${action} failed: ${err.message}`;
+  }
+}
+
+async function acknowledgeAlert(alertId) {
+  try {
+    await api(`/api/alerts/${alertId}/acknowledge`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({comment: 'Acknowledged via Live Monitoring Centre'})
+    });
+    await refreshMonitoringCentre();
+  } catch (err) {
+    el('mon-action-msg').textContent = 'Acknowledge failed: ' + err.message;
+  }
+}
+
+function connectEventStream() {
+  if (liveEventSource) liveEventSource.close();
+  liveEventSource = new EventSource('/api/events/stream');
+  liveEventSource.onmessage = () => refreshMonitoringCentre();
+  liveEventSource.onerror = () => { if (liveEventSource) liveEventSource.close(); };
+}
+
+refreshAuthStatus();
+refresh();
+refreshKnowledgeStatus();
+refreshModelAnalytics();
+refreshKnowledgeIntelligence();
+refreshAgentOps();
+refreshMonitoringCentre();
+loadAgentLogs();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>

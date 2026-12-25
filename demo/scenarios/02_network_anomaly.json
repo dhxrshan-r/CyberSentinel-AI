@@ -1,0 +1,10 @@
+{
+  "scenario_id": "02_network_anomaly",
+  "title": "Network Traffic Flow Anomaly & Uncertainty Handling",
+  "provenance": "REPLAY",
+  "steps": [
+    "Validate network-flow features against CSE-CIC-IDS2018 81-feature schema",
+    "Run XGBoost classification and benign-reference Isolation Forest anomaly scoring",
+    "Confirm explicit handling of uncertain/unfamiliar flows without fabricating attack family labels"
+  ]
+}

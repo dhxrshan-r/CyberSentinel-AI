@@ -1,0 +1,38 @@
+[
+  {
+    "timestamp": "2026-12-22T04:00:00+00:00",
+    "ip": "203.0.113.45",
+    "account": "demo_svc",
+    "event": "login_failed",
+    "bytes": 512,
+    "is_demo": true,
+    "mode_label": "REPLAY"
+  },
+  {
+    "timestamp": "2026-12-22T04:00:10+00:00",
+    "ip": "203.0.113.45",
+    "account": "demo_svc",
+    "event": "login_failed",
+    "bytes": 512,
+    "is_demo": true,
+    "mode_label": "REPLAY"
+  },
+  {
+    "timestamp": "2026-12-22T04:00:20+00:00",
+    "ip": "203.0.113.45",
+    "account": "demo_svc",
+    "event": "login_failed",
+    "bytes": 512,
+    "is_demo": true,
+    "mode_label": "REPLAY"
+  },
+  {
+    "timestamp": "2026-12-22T04:00:35+00:00",
+    "ip": "203.0.113.45",
+    "account": "demo_svc",
+    "event": "login_success",
+    "bytes": 2400,
+    "is_demo": true,
+    "mode_label": "REPLAY"
+  }
+]

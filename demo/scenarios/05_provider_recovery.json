@@ -1,0 +1,10 @@
+{
+  "scenario_id": "05_provider_recovery",
+  "title": "Controlled LLM Provider Failure & Deterministic Fallback",
+  "provenance": "DEMO",
+  "steps": [
+    "Simulate controlled Gemini timeout/rate-limit on a temporary ProviderCircuitBreaker",
+    "Verify breaker opens cleanly and switches execution_mode to deterministic_fallback",
+    "Confirm defensive investigation completes without crashing and restores on HALF_OPEN probe"
+  ]
+}

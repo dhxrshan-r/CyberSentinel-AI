@@ -1,0 +1,12 @@
+{
+  "scenario_id": "01_auth_anomaly",
+  "title": "Authentication Anomaly & Brute-Force Triage",
+  "provenance": "REPLAY",
+  "steps": [
+    "Ingest controlled repeated login_failed events followed by login_success",
+    "Correlate authentication alerts via CorrelationEngine",
+    "Invoke dynamic LangGraph Supervisor -> Log Analysis -> Threat Detection -> MITRE T1110 lookup",
+    "Verify human approval pause and simulation-only decision (executed=False)"
+  ],
+  "expected_mitre_id": "T1110"
+}
