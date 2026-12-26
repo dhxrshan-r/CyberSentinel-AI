@@ -28,13 +28,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
+
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          df -h /
 
       - name: Install runtime and security tools
         run: |
-          python -m pip install --upgrade pip
-          pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install -r requirements.txt -r requirements-dev.txt
+          python -m pip install --no-cache-dir --upgrade pip
+          pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch
+          pip install --no-cache-dir -r requirements.txt -r requirements-dev.txt
 
       - name: Run Bandit static security scan (fail on HIGH)
         run: bandit -r app.py agents core database ml monitoring rag security tools -lll -iii -f json -o bandit_ci.json

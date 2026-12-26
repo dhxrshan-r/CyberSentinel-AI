@@ -21,7 +21,7 @@ RUN python -m pip install --upgrade pip \
     && pip install --no-cache-dir --retries 10 --timeout 60 --index-url https://download.pytorch.org/whl/cpu torch
 
 RUN pip install --no-cache-dir --retries 10 --timeout 60 -r requirements.txt \
-    && pip install --no-cache-dir --retries 10 --timeout 60 --upgrade "setuptools>=84.1.0" "filelock>=4.2.1" "pillow>=13.0.0" "soupsieve>=3.0.2" "transformers>=5.25.0" \
+    && pip install --no-cache-dir --retries 10 --timeout 60 --upgrade "setuptools>=84.1.0" "filelock>=4.3.0" "pillow>=13.0.0" "soupsieve>=4.1.6" "transformers>=5.25.0" \
     && python -m pip check
 
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS runtime
