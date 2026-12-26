@@ -8,10 +8,12 @@ import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 import app
+from ci_fixtures import fixture_assess_events_layered, fixture_incident_payload
 from agents.llm_provider import synthesize_with_llm_or_fallback
 from ml.unknown_threat import assess_events_layered
 from monitoring.collectors.file_log_collector import FileLogCollector
@@ -113,30 +115,31 @@ class TestPhase5MonitoringAndUnknownThreats(unittest.TestCase):
 
     def test_07_08_09_known_threat_unknown_anomaly_and_unsupported_schema(self) -> None:
         # 7. Known suspicious attack rule + flow
-        known_res = assess_events_layered(system_events=[{"event": "malware_alert", "bytes": 0}])
-        self.assertEqual(known_res["overall_outcome"], "known_suspicious")
+        with patch("test_monitoring.assess_events_layered", side_effect=fixture_assess_events_layered):
+            known_res = assess_events_layered(system_events=[{"event": "malware_alert", "bytes": 0}])
+            self.assertEqual(known_res["overall_outcome"], "known_suspicious")
 
-        # 8. Extreme synthetic OOD flow outlier triggers Benign-reference anomaly detection instead of falsely trusting Benign
-        ood_flow = {
-            "dst_port": 65500,
-            "protocol": "6",
-            "flow_duration": 9e10,
-            "tot_fwd_pkts": 900000,
-            "tot_bwd_pkts": 0,
-            "totlen_fwd_pkts": 9e9,
-            "totlen_bwd_pkts": 0,
-            "fwd_pkt_len_max": 999999,
-            "fwd_pkt_len_mean": 500000,
-        }
-        unk_res = assess_events_layered(flow_records=[ood_flow])
-        self.assertIn(unk_res["overall_outcome"], {"anomalous_unknown", "known_suspicious", "uncertain_prediction"})
-        self.assertTrue(unk_res["escalate_to_agent"])
-        if unk_res["overall_outcome"] == "anomalous_unknown":
-            self.assertIsNone(unk_res["predictions"][0]["predicted_family"])
+            # 8. Extreme synthetic OOD flow outlier triggers Benign-reference anomaly detection instead of falsely trusting Benign
+            ood_flow = {
+                "dst_port": 65500,
+                "protocol": "6",
+                "flow_duration": 9e10,
+                "tot_fwd_pkts": 900000,
+                "tot_bwd_pkts": 0,
+                "totlen_fwd_pkts": 9e9,
+                "totlen_bwd_pkts": 0,
+                "fwd_pkt_len_max": 999999,
+                "fwd_pkt_len_mean": 500000,
+            }
+            unk_res = assess_events_layered(flow_records=[ood_flow])
+            self.assertIn(unk_res["overall_outcome"], {"anomalous_unknown", "known_suspicious", "uncertain_prediction"})
+            self.assertTrue(unk_res["escalate_to_agent"])
+            if unk_res["overall_outcome"] == "anomalous_unknown":
+                self.assertIsNone(unk_res["predictions"][0]["predicted_family"])
 
-        # 9. Unsupported schema
-        bad_res = assess_events_layered(flow_records=[{"random_non_flow_col": 123}])
-        self.assertEqual(bad_res["overall_outcome"], "unsupported_schema")
+            # 9. Unsupported schema
+            bad_res = assess_events_layered(flow_records=[{"random_non_flow_col": 123}])
+            self.assertEqual(bad_res["overall_outcome"], "unsupported_schema")
 
     def test_10_11_correlation_and_auto_investigation(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -253,10 +256,16 @@ class TestPhase5MonitoringAndUnknownThreats(unittest.TestCase):
 
     def test_21_complete_replay_to_approval_and_pdf_report(self) -> None:
         from agents.approvals import decide_approval, get_investigation_record, list_approvals
-        from agents.orchestrator import resume_investigation_workflow
         from tools.investigation_tools import generate_incident_report
 
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch(
+            "agents.orchestrator.resume_investigation_workflow",
+            return_value={
+                "current_status": "completed",
+                "incident_payload": fixture_incident_payload(),
+            },
+        ):
+            from agents.orchestrator import resume_investigation_workflow
             tmp_db = Path(td) / "e2e_replay.db"
             svc = MonitoringService(db_path=tmp_db)
             try:

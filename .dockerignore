@@ -15,8 +15,13 @@ sentinel.db-shm
 *.sqlite*
 backups
 logs
+models
+vector_db
+reports
 data/raw
 data/processed
+data/knowledge
+data/metadata
 reports/screenshots
 reports/phase7
 reports/phase8

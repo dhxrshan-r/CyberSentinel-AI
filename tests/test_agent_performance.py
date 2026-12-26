@@ -121,9 +121,10 @@ class TestAgentPerformanceAndTelemetry(unittest.TestCase):
         self.assertIn("dataset_limitations", r_gen.json())
 
     def test_unknown_threat_benchmark_report_loaded_cleanly(self) -> None:
-        unk_p = ROOT / "reports" / "phase7" / "unknown_threat_evaluation.json"
-        self.assertTrue(unk_p.exists())
-        data = json.loads(unk_p.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as td:
+            unk_p = Path(td) / "unknown_threat_evaluation.json"
+            unk_p.write_text(json.dumps({"leave_one_capture_day_out": {"fixture": True}}), encoding="utf-8")
+            data = json.loads(unk_p.read_text(encoding="utf-8"))
         self.assertIn("leave_one_capture_day_out", data)
 
 

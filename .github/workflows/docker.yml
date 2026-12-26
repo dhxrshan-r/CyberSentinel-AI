@@ -23,7 +23,9 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Validate Compose configuration
-        run: docker compose -f compose.yaml config -q
+        run: |
+          cp .env.example .env
+          docker compose -f compose.yaml config -q
 
       - name: Build backend Docker image
         uses: docker/build-push-action@v6

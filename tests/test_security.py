@@ -9,6 +9,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import app as app_mod
+from ci_fixtures import fixture_investigate
 from security.auth import authenticate_user, bootstrap_admin, count_users, create_user, reset_lockout
 from security.input_validation import (
     MAX_CSV_UPLOAD_BYTES,
@@ -193,7 +195,8 @@ class TestSecurityHardening(unittest.TestCase):
 
         bootstrap_admin("sim_admin", "AdminPass!123", db_path=self.db_path)
         tok = authenticate_user("sim_admin", "AdminPass!123", db_path=self.db_path)["access_token"]
-        r_demo = self.client.post("/api/demo", headers={"Authorization": f"Bearer {tok}"})
+        with patch.object(app_mod, "investigate", side_effect=fixture_investigate):
+            r_demo = self.client.post("/api/demo", headers={"Authorization": f"Bearer {tok}"})
         self.assertEqual(r_demo.status_code, 200)
         incs = self.client.get("/api/incidents", headers={"Authorization": f"Bearer {tok}"}).json()["incidents"]
         inc_id = incs[0]["id"]

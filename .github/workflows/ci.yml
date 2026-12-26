@@ -47,11 +47,7 @@ jobs:
         run: |
           mkdir -p /tmp/cs_ci
           export CYBER_DB=/tmp/cs_ci/ci_sentinel.db
-          python -m unittest discover -s tests -p "test_app.py" -v
-          python -m unittest discover -s tests -p "test_security.py" -v
-          python -m unittest discover -s tests -p "test_recovery.py" -v
-          python -m unittest discover -s tests -p "test_database.py" -v
-          python -m unittest discover -s tests -p "test_concurrency.py" -v
+          python -m unittest discover -s tests -p "test_*.py" -v
 
   frontend-ci:
     name: Frontend Typecheck, Lint, Test & Build

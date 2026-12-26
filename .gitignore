@@ -29,7 +29,9 @@ sentinel.db-shm
 backups/
 
 # Raw & large processed datasets (never commit multi-MB raw data)
-data/
+data/*
+!data/demo.csv
+!data/knowledge.json
 data/raw/
 data/processed/
 data/knowledge/mitre_attack/

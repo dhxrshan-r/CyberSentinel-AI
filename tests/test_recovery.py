@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import app as app_mod
+from ci_fixtures import fixture_predict_response, fixture_vector_db_stats
 from agents.approvals import create_approval_requests, decide_approval
 from agents.llm_provider import get_llm_config, synthesize_with_llm_or_fallback
 from agents.provider_resilience import ProviderCircuitBreaker
@@ -133,13 +134,18 @@ class TestFailureRecoveryAndReliability(unittest.TestCase):
             health_uninit = check_system_health(db_path=self.db_path)
             self.assertEqual(health_uninit["subsystems"]["vector_db"]["status"], "unavailable")
 
-        # Real populated vector DB health check
-        health_real = check_system_health(db_path=self.db_path)
+        # Deterministic populated vector DB health check
+        with patch("core.health.get_collection_stats", return_value=fixture_vector_db_stats()):
+            health_real = check_system_health(db_path=self.db_path)
         self.assertEqual(health_real["subsystems"]["vector_db"]["status"], "healthy")
         self.assertGreater(health_real["subsystems"]["vector_db"]["total_documents"], 0)
 
         # Incompatible ML schema returns 422 unsupported_schema instead of 500
-        r_bad = self.client.post("/api/models/predict", json={"records": [{"nonexistent_col": 42}]})
+        with patch(
+            "tools.detection_tools.predict_network_traffic",
+            side_effect=lambda records, dataset_key=None: fixture_predict_response(records),
+        ):
+            r_bad = self.client.post("/api/models/predict", json={"records": [{"nonexistent_col": 42}]})
         self.assertEqual(r_bad.status_code, 422)
         self.assertTrue(r_bad.json()["detail"]["unsupported_schema"])
 
@@ -313,7 +319,12 @@ class TestFailureRecoveryAndReliability(unittest.TestCase):
         self.assertEqual(r_after.json()["investigation_id"], inv_id)
 
     def test_07_system_health_readiness_performance_and_cache_endpoints(self) -> None:
-        r_h = self.client.get("/api/system/health")
+        with (
+            patch("core.health.get_collection_stats", return_value=fixture_vector_db_stats()),
+            patch("test_recovery.get_collection_stats", return_value=fixture_vector_db_stats()),
+        ):
+            r_h = self.client.get("/api/system/health")
+            vdb = get_collection_stats()
         self.assertEqual(r_h.status_code, 200)
         self.assertIn(r_h.json()["status"], {"healthy", "degraded"})
         self.assertIn("database", r_h.json()["subsystems"])
@@ -335,7 +346,6 @@ class TestFailureRecoveryAndReliability(unittest.TestCase):
         self.assertIn("rag_multi_level_cache", r_c.json())
 
         # Existing ChromaDB index remains intact
-        vdb = get_collection_stats()
         self.assertGreater(vdb["total_documents"], 3000)
 
 

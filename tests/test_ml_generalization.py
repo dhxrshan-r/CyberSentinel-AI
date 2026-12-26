@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import app as app_mod
+from ci_fixtures import fixture_flow_schema
 import ml.model_registry as reg_mod
 from ml.calibration import evaluate_binary_calibration, expected_calibration_error
 from ml.drift_detection import compute_feature_reference_stats, detect_feature_drift
@@ -94,11 +95,15 @@ class TestMLGeneralizationAndRegistry(unittest.TestCase):
         self.assertGreaterEqual(len(drift["top_drifted_features"]), 1)
 
     def test_unknown_threat_layered_outcomes(self) -> None:
-        res_bad = assess_events_layered(flow_records=[{"random_bad_col": 123}])
-        self.assertEqual(res_bad["overall_outcome"], "unsupported_schema")
+        with (
+            patch("ml.unknown_threat.get_active_dataset_key", return_value="cicids2018"),
+            patch("ml.unknown_threat.load_model_bundle", return_value={"schema": fixture_flow_schema()}),
+        ):
+            res_bad = assess_events_layered(flow_records=[{"random_bad_col": 123}])
+            self.assertEqual(res_bad["overall_outcome"], "unsupported_schema")
 
-        res_insuff = assess_events_layered(flow_records=[{"dst_port": 22, "protocol": "6", "flow_duration": None}])
-        self.assertEqual(res_insuff["overall_outcome"], "insufficient_features")
+            res_insuff = assess_events_layered(flow_records=[{"dst_port": 22, "protocol": "6", "flow_duration": None}])
+            self.assertEqual(res_insuff["overall_outcome"], "insufficient_features")
 
         res_sys = assess_events_layered(
             system_events=[
@@ -123,10 +128,43 @@ class TestMLGeneralizationAndRegistry(unittest.TestCase):
         self.assertTrue(gate_pass["passed"])
 
     def test_admin_only_model_promote_and_rollback_isolated_registry(self) -> None:
-        # Copy minimal registry + models into temp dir to test promote/rollback safely without altering real artifacts
+        # Create minimal registry + models in temp dir to test promote/rollback without generated artifacts
         tmp_models = Path(self.tmp.name) / "models"
         tmp_reg = tmp_models / "registry"
         tmp_models.mkdir(parents=True, exist_ok=True)
+        calibration_dir = Path(self.tmp.name) / "reports" / "phase7"
+        calibration_dir.mkdir(parents=True, exist_ok=True)
+        (calibration_dir / "calibration_report.json").write_text(
+            json.dumps({"evaluated_at": "ci-fixture", "stratified_holdout": {}}),
+            encoding="utf-8",
+        )
+        fixture_files = {
+            "threat_classifier.joblib": b"ci-fixture",
+            "anomaly_detector.joblib": b"ci-fixture",
+            "preprocessing_pipeline.joblib": b"ci-fixture",
+            "feature_schema.json": json.dumps({"dataset": "cicids2018", "feature_cols": []}),
+            "label_mapping.json": json.dumps({"0": "Benign"}),
+            "model_metadata.json": json.dumps(
+                {
+                    "model_version": "baseline-ci",
+                    "dataset": "cicids2018",
+                    "best_model": "xgboost",
+                    "calibrated": False,
+                }
+            ),
+            "evaluation_metrics.json": json.dumps(
+                {"best_test_metrics": {"accuracy": 0.99, "f1_macro": 0.85, "false_positive_rate": 0.01}}
+            ),
+        }
+        for fname, content in fixture_files.items():
+            target = tmp_models / fname
+            if isinstance(content, bytes):
+                target.write_bytes(content)
+            else:
+                target.write_text(content, encoding="utf-8")
+
+        cand_src = Path(self.tmp.name) / "cand_src"
+        cand_src.mkdir(parents=True, exist_ok=True)
         for fname in [
             "threat_classifier.joblib",
             "anomaly_detector.joblib",
@@ -136,20 +174,13 @@ class TestMLGeneralizationAndRegistry(unittest.TestCase):
             "model_metadata.json",
             "evaluation_metrics.json",
         ]:
-            src = ROOT / "models" / fname
-            if src.exists():
-                shutil.copy2(src, tmp_models / fname)
-
-        cand_src = Path(self.tmp.name) / "cand_src"
-        cand_src.mkdir(parents=True, exist_ok=True)
-        for item in tmp_models.iterdir():
-            if item.is_file():
-                shutil.copy2(item, cand_src / item.name)
+            shutil.copy2(tmp_models / fname, cand_src / fname)
         cand_meta = json.loads((cand_src / "model_metadata.json").read_text(encoding="utf-8"))
         cand_meta["model_version"] = "cand-xgb-test-v7"
         (cand_src / "model_metadata.json").write_text(json.dumps(cand_meta), encoding="utf-8")
 
         with (
+            patch.object(app_mod, "ROOT", Path(self.tmp.name)),
             patch.object(reg_mod, "ROOT", Path(self.tmp.name)),
             patch.object(reg_mod, "MODELS_DIR", tmp_models),
             patch.object(reg_mod, "REGISTRY_DIR", tmp_reg),

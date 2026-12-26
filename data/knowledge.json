@@ -1,0 +1,5 @@
+[
+{"text":"Suspicious authentication repeated login failures account access: verify identity, review authentication history, require MFA and consider revoking sessions after approval.","source":"Local demo policy; https://attack.mitre.org/techniques/T1110/"},
+{"text":"Malware alert endpoint: verify detection, preserve evidence and consider approved endpoint isolation.","source":"Local demo policy; https://www.cisa.gov/"},
+{"text":"Unusual network volume: review authorized transfer context, destination and baseline before escalating.","source":"Local demo policy; https://www.nist.gov/cyberframework"}
+]

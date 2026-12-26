@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import sys
 import tempfile
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import app as app_mod
+from deploy.scripts import init_artifacts as init_artifacts_mod
 from core.config import get_cookie_secure, get_deployment_summary, inject_env_secrets_from_files, validate_runtime_config
 from database.backup import create_online_backup, restore_and_verify_backup
 from monitoring.collectors.windows_event_collector import WindowsEventLogCollector
@@ -81,10 +83,36 @@ class TestPhase8Deployment(unittest.TestCase):
         self.assertTrue(summary["security_posture"]["simulation_only_enforced"])
         self.assertFalse(summary["security_posture"]["executed_flag_invariant"])
 
-        from deploy.scripts.init_artifacts import verify_and_initialize_artifacts
-
-        with patch.dict(os.environ, {"CYBER_DB": str(self.db_path)}):
-            init_res = verify_and_initialize_artifacts(init_demo_fixture=False)
+        fixture_root = Path(self.tmp.name) / "artifact_fixture"
+        models_dir = fixture_root / "models"
+        registry_dir = models_dir / "registry"
+        registry_dir.mkdir(parents=True, exist_ok=True)
+        artifact = registry_dir / "artifact.bin"
+        artifact.write_bytes(b"ci-fixture")
+        manifest = {
+            "active_version": "ci-fixture",
+            "models": {
+                "ci-fixture": {
+                    "artifact_dir": str(registry_dir),
+                    "artifact_checksums": {"artifact.bin": hashlib.sha256(artifact.read_bytes()).hexdigest()},
+                }
+            },
+        }
+        reg_path = registry_dir / "registry_manifest.json"
+        reg_path.write_text(json.dumps(manifest), encoding="utf-8")
+        storage_paths = {
+            "database_path": self.db_path,
+            "chroma_persist_directory": fixture_root / "vector_db" / "chromadb",
+            "models_directory": models_dir,
+            "model_registry_path": reg_path,
+            "reports_directory": fixture_root / "reports",
+            "backups_directory": fixture_root / "backups",
+        }
+        with (
+            patch.object(init_artifacts_mod, "get_storage_paths", return_value=storage_paths),
+            patch.object(init_artifacts_mod, "validate_runtime_config", return_value={"app_env": "test"}),
+        ):
+            init_res = init_artifacts_mod.verify_and_initialize_artifacts(init_demo_fixture=False)
         self.assertTrue(init_res["ok"])
         self.assertTrue(init_res["ml_artifacts"]["checksums_ok"])
 

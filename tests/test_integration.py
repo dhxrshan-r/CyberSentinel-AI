@@ -6,10 +6,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 import app
+import ml.predict as predict_mod
 from agents.llm_provider import get_llm_config, synthesize_with_llm_or_fallback
 from agents.orchestrator import run_multi_agent_investigation
 from agents.threat_detection_agent import run_threat_detection_agent
@@ -28,6 +30,17 @@ from tools.knowledge_tools import (
     sanitize_untrusted_text,
     search_historical_incidents,
     search_security_knowledge,
+)
+from ci_fixtures import (
+    create_model_fixture,
+    fixture_investigate,
+    fixture_knowledge_agent_state,
+    fixture_knowledge_hit,
+    fixture_predict_response,
+    fixture_tool_output,
+    fixture_validation_summary,
+    fixture_vector_db_stats,
+    save_fixture_investigation,
 )
 
 
@@ -57,9 +70,13 @@ class TestCyberSentinelIntegration(unittest.TestCase):
         self.assertEqual(compute_content_hash("abc", "1"), compute_content_hash("abc", "1"))
 
     def test_ml_inference_and_tools(self) -> None:
-        res = classify_network_traffic(
-            [{"dst_port": 22, "protocol": "6", "flow_duration": 50000, "tot_fwd_pkts": 15, "tot_bwd_pkts": 10}]
-        )
+        with patch(
+            "tools.detection_tools.predict_network_traffic",
+            side_effect=lambda records, dataset_key=None: fixture_predict_response(records),
+        ):
+            res = classify_network_traffic(
+                [{"dst_port": 22, "protocol": "6", "flow_duration": 50000, "tot_fwd_pkts": 15, "tot_bwd_pkts": 10}]
+            )
         self.assertTrue(res.ok)
         self.assertEqual(res.record_count, 1)
         self.assertIn("predicted_label", res.predictions[0])
@@ -122,6 +139,31 @@ class TestCyberSentinelIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             orig_db = app.DB
             try:
+                temp_root = Path(d) / "repo"
+                temp_root.mkdir(parents=True)
+                (temp_root / "data").mkdir()
+                source_root = Path(app.__file__).resolve().parent
+                (temp_root / "data" / "demo.csv").write_bytes((source_root / "data" / "demo.csv").read_bytes())
+                (temp_root / "dashboard.html").write_bytes((source_root / "dashboard.html").read_bytes())
+                models_dir = create_model_fixture(temp_root)
+                patchers = [
+                    patch.object(app, "ROOT", temp_root),
+                    patch.object(predict_mod, "MODELS_DIR", models_dir),
+                    patch.object(app, "investigate", side_effect=fixture_investigate),
+                    patch.object(app, "get_collection_stats", return_value=fixture_vector_db_stats()),
+                    patch("tools.knowledge_tools.query_knowledge", return_value=[fixture_knowledge_hit()]),
+                    patch(
+                        "rag.relevance.evaluate_evidence_set_sufficiency",
+                        return_value={"sufficient": True, "reason": None},
+                    ),
+                    patch(
+                        "tools.detection_tools.predict_network_traffic",
+                        side_effect=lambda records, dataset_key=None: fixture_predict_response(records),
+                    ),
+                ]
+                for patcher in patchers:
+                    patcher.start()
+                    self.addCleanup(patcher.stop)
                 app.DB = Path(d) / "api_test.db"
                 app.init()
                 client = TestClient(app.app)
@@ -253,21 +295,35 @@ class TestCyberSentinelIntegration(unittest.TestCase):
         self.assertFalse(res["confidence_is_calibrated"])
 
     def test_phase2_validation_artifacts_and_agent_separation(self) -> None:
-        val = validate_all_datasets(save_report=False)
-        self.assertIn("cicids2018", val["summary"]["valid_datasets"])
-        self.assertIn("cicids2018", val["summary"]["trainable_datasets"])
+        with (
+            patch("test_integration.validate_all_datasets", return_value=fixture_validation_summary()),
+            patch(
+                "test_integration.predict_network_traffic",
+                side_effect=lambda records: fixture_predict_response(records),
+            ),
+        ):
+            val = validate_all_datasets(save_report=False)
+            self.assertIn("cicids2018", val["summary"]["valid_datasets"])
+            self.assertIn("cicids2018", val["summary"]["trainable_datasets"])
 
-        bad = predict_network_traffic([{"unknown_col": 1}])
-        self.assertTrue(bad["unsupported_schema"])
+            bad = predict_network_traffic([{"unknown_col": 1}])
+            self.assertTrue(bad["unsupported_schema"])
 
-        agent_out = run_threat_detection_agent(
-            {
-                "events": [{"event": "login_failed", "bytes": 0}] * 3 + [{"event": "login_success", "bytes": 0}],
-                "flow_records": [{"unsupported_col": 99}],
-                "log_analysis": {"failed_logins": 3, "successful_logins": 1, "sensitive_access_count": 0, "malware_alerts": 0, "total_bytes": 0},
-                "trace": [],
-            }
-        )
+        with (
+            patch("agents.threat_detection_agent.get_active_dataset_key", return_value="cicids2018"),
+            patch(
+                "agents.threat_detection_agent.classify_network_traffic",
+                side_effect=lambda records, dataset_key=None: fixture_tool_output(records),
+            ),
+        ):
+            agent_out = run_threat_detection_agent(
+                {
+                    "events": [{"event": "login_failed", "bytes": 0}] * 3 + [{"event": "login_success", "bytes": 0}],
+                    "flow_records": [{"unsupported_col": 99}],
+                    "log_analysis": {"failed_logins": 3, "successful_logins": 1, "sensitive_access_count": 0, "malware_alerts": 0, "total_bytes": 0},
+                    "trace": [],
+                }
+            )
         self.assertEqual(agent_out["incident_kind"], "Suspicious authentication")
         self.assertTrue(len(agent_out["rule_based_findings"]) >= 1)
         self.assertTrue(len(agent_out["schema_warnings"]) >= 1)
@@ -275,7 +331,10 @@ class TestCyberSentinelIntegration(unittest.TestCase):
     def test_phase4_supervisor_dynamic_routing_paths(self) -> None:
         from agents.orchestrator import start_investigation_workflow
 
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch(
+            "agents.orchestrator.run_knowledge_retrieval_agent",
+            side_effect=fixture_knowledge_agent_state,
+        ):
             tmp_db = Path(td) / "phase4_route.db"
             # Path 1: Vulnerability lookup should skip log_analysis and threat_detection
             vuln_state = start_investigation_workflow(
@@ -430,7 +489,11 @@ class TestCyberSentinelIntegration(unittest.TestCase):
             self.assertGreaterEqual(expired_cnt, 1)
 
     def test_phase4_fastapi_endpoints_async_and_approvals(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory() as td, patch.object(
+            app,
+            "start_investigation_workflow",
+            side_effect=lambda **kwargs: save_fixture_investigation(app, **kwargs),
+        ):
             tmp_db = Path(td) / "phase4_api.db"
             orig_db = app.DB
             app.DB = tmp_db

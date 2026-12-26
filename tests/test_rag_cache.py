@@ -6,10 +6,12 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from ci_fixtures import fake_chroma_client, fake_embeddings
 from rag.cache import MultiLevelRAGCache, RAG_CACHE
 from rag.index_manager import get_index_status, notify_knowledge_updated
 from rag.retriever import query_knowledge
@@ -74,25 +76,29 @@ class TestRAGCacheAndInvalidation(unittest.TestCase):
 
     def test_query_knowledge_warm_cache_hit_and_invalidation(self) -> None:
         hits_before = RAG_CACHE.result_cache.hits
-        cold = query_knowledge("CVE-2021-44228", top_k=3, mode="hybrid", auth_scope="unit")
-        self.assertGreaterEqual(len(cold), 1)
-        for h in cold:
-            self.assertFalse(h["is_factual_confidence"])
+        with (
+            patch("rag.retriever.get_chroma_client", return_value=fake_chroma_client()),
+            patch("rag.retriever.get_embeddings", return_value=fake_embeddings()),
+        ):
+            cold = query_knowledge("CVE-2021-44228", top_k=3, mode="hybrid", auth_scope="unit")
+            self.assertGreaterEqual(len(cold), 1)
+            for h in cold:
+                self.assertFalse(h["is_factual_confidence"])
 
-        warm = query_knowledge("CVE-2021-44228", top_k=3, mode="hybrid", auth_scope="unit")
-        self.assertEqual(len(warm), len(cold))
-        self.assertGreater(RAG_CACHE.result_cache.hits, hits_before)
+            warm = query_knowledge("CVE-2021-44228", top_k=3, mode="hybrid", auth_scope="unit")
+            self.assertEqual(len(warm), len(cold))
+            self.assertGreater(RAG_CACHE.result_cache.hits, hits_before)
 
-        prev_ver = RAG_CACHE.kb_version
-        bumped = notify_knowledge_updated("test_sync")
-        self.assertGreater(bumped, prev_ver)
-        idx = get_index_status()
-        self.assertEqual(idx["kb_version"], bumped)
+            prev_ver = RAG_CACHE.kb_version
+            bumped = notify_knowledge_updated("test_sync")
+            self.assertGreater(bumped, prev_ver)
+            idx = get_index_status()
+            self.assertEqual(idx["kb_version"], bumped)
 
-        misses_before = RAG_CACHE.result_cache.misses
-        post_inval = query_knowledge("CVE-2021-44228", top_k=3, mode="hybrid", auth_scope="unit")
-        self.assertGreaterEqual(len(post_inval), 1)
-        self.assertGreater(RAG_CACHE.result_cache.misses, misses_before)
+            misses_before = RAG_CACHE.result_cache.misses
+            post_inval = query_knowledge("CVE-2021-44228", top_k=3, mode="hybrid", auth_scope="unit")
+            self.assertGreaterEqual(len(post_inval), 1)
+            self.assertGreater(RAG_CACHE.result_cache.misses, misses_before)
 
 
 if __name__ == "__main__":
