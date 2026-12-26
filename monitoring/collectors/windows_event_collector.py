@@ -185,6 +185,7 @@ class WindowsEventLogCollector:
         self.db_path = _resolve_db(db_path)
         self.max_per_poll = max_per_poll
         self._reader_fn = reader_fn or _default_wevtutil_reader
+        self._has_custom_reader = reader_fn is not None
         self.channel_status: Dict[str, Dict[str, Any]] = {
             c: {"status": "idle", "last_error": None, "collected_total": 0} for c in self.channels
         }
@@ -194,7 +195,7 @@ class WindowsEventLogCollector:
         errors: List[Dict[str, str]] = []
 
         for ch in self.channels:
-            if os.name != "nt":
+            if os.name != "nt" and not self._has_custom_reader:
                 msg = "Windows Event Log collector disabled: native Windows Event Log API is unavailable on non-Windows/Linux container hosts."
                 self.channel_status[ch]["status"] = "unsupported_on_platform"
                 self.channel_status[ch]["last_error"] = msg

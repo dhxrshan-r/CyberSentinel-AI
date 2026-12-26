@@ -73,9 +73,11 @@ jobs:
       - name: Run container smoke check with temporary fixture env
         run: |
           cp .env.example .env
+          mkdir -p vector_db/chromadb reports models data/metadata data/processed
+          sudo chown -R 10001:10001 vector_db reports
           sed -i 's/image: cybersentinel-ai-backend:v1.0.0-rc.1/image: cybersentinel-ai-backend:ci/' compose.yaml
           sed -i 's/image: cybersentinel-ai-frontend:v1.0.0-rc.1/image: cybersentinel-ai-frontend:ci/' compose.yaml
-          docker compose up -d --no-build
+          docker compose up -d --no-build || { docker compose logs --tail=80 backend || true; exit 1; }
           for i in $(seq 1 18); do
             if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:8080/nginx-health >/dev/null 2>&1; then
               echo "Container smoke check passed"
