@@ -1,6 +1,6 @@
 # CyberSentinel AI — Autonomous Cybersecurity Threat Detection & Response System
 
-**Release**: `v1.0.0-rc.1` · **License**: [MIT](LICENSE) · **Author**: Dharshan R.
+**Release**: `v1.0.0` · **License**: [MIT](LICENSE) · **Author**: Dharshan R.
 
 **CyberSentinel AI** is a local-first defensive cybersecurity investigation, Agentic RAG threat-intelligence, and Enterprise SIEM platform built with **FastAPI**, **LangGraph**, **Hybrid RAG (`ChromaDB` + `BM25` + Exact-ID + `RRF`)**, **XGBoost / Isolation Forest ML**, **SQLite (`WAL`)**, and a **React + TypeScript** charcoal SIEM frontend.
 
@@ -23,7 +23,7 @@ Security Operations teams face alert fatigue, fragmented threat intelligence acr
 See [docs/architecture.md](docs/architecture.md) for the full Mermaid architecture diagram, component boundaries, trust boundaries, and container topology.
 
 ## 4. Technology Stack
-- **Backend**: Python `3.12-slim` (Docker) / `3.10.11` (native Windows), FastAPI, Uvicorn, LangGraph `1.0.1`, LangChain `0.3.30`, ReportLab
+- **Backend**: Python `3.12-slim` (Docker/CI) / `3.10+` (native), FastAPI (`>=0.115,<1`), Uvicorn (`>=0.30,<1`), LangGraph (`>=1.2.25,<2`), LangChain (`>=1.4.10,<2`), ReportLab (`>=4,<5`)
 - **ML**: XGBoost, Scikit-Learn, Pandas, PyArrow, Joblib (versioned registry with SHA-256 checksums)
 - **RAG**: ChromaDB `1.5.9`, `sentence-transformers/all-MiniLM-L6-v2`, `rank-bm25`, 3-tier LRU/TTL cache
 - **Storage**: SQLite (`WAL` mode, composite indexes, online `sqlite3.backup()`)
@@ -65,7 +65,11 @@ Authorized ingestion sources (API JSON/CSV, local file logs, controlled dataset 
 - **Optional LLM**: `GEMINI_API_KEY` (Google AI Studio) or local Ollama; system automatically uses `deterministic_fallback` when unavailable.
 
 ## 10. Docker Setup & Deployment (`http://127.0.0.1:8080`)
-```powershell
+On a fresh Linux/macOS clone, pre-create the bind-mounted directories referenced in `compose.yaml` so Docker does not create them as `root` (the backend container runs as UID/GID `10001`):
+```bash
+cp .env.example .env
+mkdir -p vector_db/chromadb reports models/registry data/metadata data/processed
+chown -R 10001:10001 vector_db reports   # Linux hosts (or sudo chown -R 10001:10001 ...)
 docker compose config -q
 docker compose build backend
 docker compose build frontend
@@ -81,24 +85,61 @@ Both Dockerfiles pin verified multi-arch base-image digests (`python:3.12-slim`,
 
 ## 11. Environment Variable Configuration
 Copy `.env.example` to `.env` (never commit `.env`). Key variables:
+- `LLM_PROVIDER`: `gemini`, `ollama`, or `none` (set `LLM_PROVIDER=none` with `ENABLE_DETERMINISTIC_FALLBACK=true` for offline/deterministic startup without an API key).
 - `GEMINI_API_KEY`: Optional Gemini API key (keep secret).
-- `CYBER_DB`: SQLite path (`/app/data_store/sentinel.db` in Docker; `sentinel.db` native).
-- `AUTH_STRICT`, `CSRF_STRICT`, `COOKIE_SECURE`, `TRUSTED_HOSTS`, `CORS_ALLOWED_ORIGINS`: Harden for private single-host TLS deployments.
+- `CYBER_DB`: SQLite path (`/app/data_store/sentinel.db` in Docker; `./sentinel.db` native).
+- `CHROMA_PERSIST_DIRECTORY`: ChromaDB directory (`/app/vector_db/chromadb` in Docker; `./vector_db/chromadb` native).
+- `CYBERSENTINEL_AUTH_STRICT`, `CYBERSENTINEL_CSRF_STRICT`, `COOKIE_SECURE`, `TRUSTED_HOSTS`, `CORS_ALLOWED_ORIGINS`: Harden for private single-host TLS deployments (see [docs/configuration.md](docs/configuration.md) and [docs/secrets_management.md](docs/secrets_management.md)).
 - `DOCKER_BASE_URL`, `DOCKER_ADMIN_USER`, `DOCKER_ADMIN_PASS`, `DOCKER_VIEWER_USER`, `DOCKER_VIEWER_PASS`: **Required** environment variables for running `scripts/verify_docker_live.py` (no hardcoded default passwords).
 
-## 12. Local Native Development Instructions
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
-.\.venv\Scripts\python.exe deploy\scripts\init_artifacts.py
-.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8012
-```
-In a second terminal:
-```powershell
-cd frontend
-npm ci
-npm run dev   # http://127.0.0.1:5173 proxying /api -> 127.0.0.1:8012
-```
+## 12. Fresh-Clone Native Installation & Provisioning
+Private local databases (`sentinel.db`), trained ML models (`models/`), and ChromaDB indexes (`vector_db/`) are excluded from the public Git repository via `.gitignore`.
+
+### Fresh Installation (Windows PowerShell / Linux & macOS)
+1. **Create and activate a Python virtual environment, then install CPU-only PyTorch and dependencies:**
+   ```powershell
+   # Windows PowerShell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+   python -m pip install -r requirements.txt
+   ```
+   ```bash
+   # Linux / macOS
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+   python -m pip install -r requirements.txt
+   ```
+2. **Configure environment and initialize SQLite schema + optional demo fixture:**
+   ```bash
+   cp .env.example .env
+   python deploy/scripts/init_artifacts.py --demo-fixture
+   ```
+3. **Provision the initial Administrator account** (choose one):
+   - Interactive CLI: `python deploy/scripts/recover_admin.py`
+   - Or after starting the API, single-use `POST /api/auth/bootstrap` (see [docs/api_reference.md](docs/api_reference.md) and [docs/openapi.json](docs/openapi.json)).
+4. **Initialize baseline ChromaDB knowledge base** (indexes `data/knowledge.json` + built-in incident seeds; run `python scripts/sync_knowledge.py` per [DATASET_INTEGRATION_MANUAL.md](DATASET_INTEGRATION_MANUAL.md) for full external feeds):
+   ```bash
+   python scripts/build_knowledge_base.py
+   ```
+5. **Optional — Train sample ML models** (requires downloading and preprocessing datasets first; without trained models, `/healthz` and `/readyz` still pass with `ml_models: "unavailable"` and rule-based detection fallback):
+   ```bash
+   python scripts/download_datasets.py
+   python scripts/preprocess_datasets.py
+   python -m ml.train_model --profile sample
+   ```
+   *(Existing local deployments with pre-trained `models/`, `sentinel.db`, and `vector_db/` should restore their own backups rather than retraining.)*
+6. **Start the backend and frontend:**
+   ```bash
+   python -m uvicorn app:app --host 127.0.0.1 --port 8012
+   ```
+   In a second terminal:
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev   # http://127.0.0.1:5173 proxying /api -> 127.0.0.1:8012
+   ```
 
 ## 13. Testing Instructions
 ```powershell
@@ -124,12 +165,10 @@ $env:DOCKER_VIEWER_PASS="<password>"
 .\.venv\Scripts\python.exe scripts/verify_docker_live.py
 ```
 
-## 14. Security Measures & Scans (`v1.0.0-rc.1`)
-- See [docs/SECURITY.md](docs/SECURITY.md) and [reports/phase8/security_closure_report.md](reports/phase8/security_closure_report.md).
-- **Trivy `0.77.0`**: Frontend **`0`** OS vulns (`Alpine 3.24.2`); Backend OS **`0` Critical / `0` fixable** (`Debian 13.8`).
-- **Docker Scout `1.28.0` Frontend**: Reduced from `18C/69H/82M/25L` (`D 33%`) to `0C/4H/2M/1L/15?` (`C 56%`).
-- **SBOMs**: `reports/phase8/sbom_backend_cyclonedx.json` (`308` components) & `reports/phase8/sbom_frontend_spdx.json` (`101` packages).
-- **Local Secret Scan**: `507` files scanned, `0` real secret hits.
+## 14. Security Measures & Scans (`v1.0.0`)
+- See [docs/SECURITY.md](docs/SECURITY.md), [docs/security_architecture.md](docs/security_architecture.md), and [docs/security_limitations.md](docs/security_limitations.md).
+- **Automated CI/CD Security Gates** (GitHub Actions on `v1.0.0`): Bandit (HIGH/HIGH), `pip-audit`, Gitleaks secret scanning, `npm audit --omit=dev --audit-level=critical`, CycloneDX SBOM generation, and Trivy (`HIGH,CRITICAL`) scans on both backend and frontend container images.
+- **API & Architecture Docs:** [docs/api_reference.md](docs/api_reference.md) and [docs/openapi.json](docs/openapi.json).
 
 ## 15. Known Limitations
 - **Unseen Attack Generalization**: Leave-One-Capture-Day-Out `DoS` recall is `1.30%` (`AUC 0.02599`); **do not rely on this system as a zero-day detector.**
@@ -137,15 +176,14 @@ $env:DOCKER_VIEWER_PASS="<password>"
 - **External Datasets**: `CICIDS2017` requires manual UNB registration; `UNSW-NB15` returned HTTP `503`. Raw/processed datasets are excluded from Git via `.gitignore`.
 - **Windows Event Log in Containers**: Disabled gracefully inside Linux Docker containers (`collector_capabilities.windows_event_log: false`).
 
-## 16. Screenshots (Verified Docker & Native Edge CDP — `0` Console Errors)
+## 16. UI & Operations Overview
+The React + TypeScript SIEM frontend provides:
+- **SIEM Dashboard:** Severity KPIs, alert tables, Recharts trend/donut visualizations, and `LIVE`/`REPLAY`/`DEMO` provenance badges.
+- **Login & RBAC:** Session-authenticated login with `Administrator`, `Security Analyst`, and `Viewer` roles.
+- **Agent Operations:** Interactive `@xyflow/react` 8-agent investigation graph and human-in-the-loop approval drawer (`executed=False`).
+- **Intelligence & Model Governance:** Hybrid RAG search and admin-only model registry promotion/rollback controls.
 
-| SIEM Dashboard (`1440x900`) | Login Screen |
-|---|---|
-| ![SIEM Dashboard](reports/screenshots/phase8/docker/dashboard_1440x900.png) | ![Login](reports/screenshots/phase8/docker/login.png) |
-
-| Agent Operations (`React Flow`) | Intelligence & Model Governance |
-|---|---|
-| ![Agent Operations](reports/screenshots/phase8/docker/agent_operations.png) | ![Intelligence](reports/screenshots/phase8/docker/intelligence_generalization.png) |
+*(Local verification screenshots under `reports/screenshots/` are excluded from Git via `.gitignore`.)*
 
 ## 17. Future Enhancements
 - PostgreSQL + Redis migration path for multi-node production deployments.
@@ -154,4 +192,4 @@ $env:DOCKER_VIEWER_PASS="<password>"
 - Expanded multi-day network-flow training datasets for stronger out-of-distribution generalization.
 
 ## 18. License & Acknowledgements
-Licensed under the **MIT License** — see [LICENSE](LICENSE). Built using open defensive security resources including MITRE ATT&CK, NVD CVE, CISA KEV, OWASP Top 10, NIST CSF, SigmaHQ rules, CSE-CIC-IDS2018, and LogHub (all subject to their respective upstream terms; raw datasets are not redistributed in this repository).
+CyberSentinel AI source code is licensed under the **MIT License** — see [LICENSE](LICENSE). Built using open defensive security resources including MITRE ATT&CK, NVD CVE, CISA KEV, OWASP Top 10, NIST CSF, SigmaHQ rules, CSE-CIC-IDS2018, and LogHub; raw datasets are not redistributed in this repository, and `data/knowledge.json` contains three local demo policy entries referencing MITRE ATT&CK (`T1110`), CISA, and NIST CSF. All upstream resources remain subject to their respective licenses and terms of use — see [docs/license_and_attribution.md](docs/license_and_attribution.md).
