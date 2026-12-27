@@ -1,8 +1,22 @@
-# CyberSentinel AI — Autonomous Cybersecurity Threat Detection & Response System
+<div align="center">
 
-**Release**: `v1.0.0` · **License**: [MIT](LICENSE) · **Author**: Dharshan R.
+# CyberSentinel AI
 
-**CyberSentinel AI** is a local-first defensive cybersecurity investigation, Agentic RAG threat-intelligence, and Enterprise SIEM platform built with **FastAPI**, **LangGraph**, **Hybrid RAG (`ChromaDB` + `BM25` + Exact-ID + `RRF`)**, **XGBoost / Isolation Forest ML**, **SQLite (`WAL`)**, and a **React + TypeScript** charcoal SIEM frontend.
+**Autonomous Cybersecurity Threat Detection, Hybrid RAG Intelligence & Enterprise SIEM Platform**
+
+[![Release](https://img.shields.io/badge/release-v1.0.0-1f6feb?style=flat-square)](https://github.com/dhxrshan-r/CyberSentinel-AI/releases/tag/v1.0.0)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)](LICENSE)
+[![CI Verification](https://github.com/dhxrshan-r/CyberSentinel-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/dhxrshan-r/CyberSentinel-AI/actions/workflows/ci.yml)
+[![DevSecOps](https://github.com/dhxrshan-r/CyberSentinel-AI/actions/workflows/security.yml/badge.svg)](https://github.com/dhxrshan-r/CyberSentinel-AI/actions/workflows/security.yml)
+[![Docker Build & Smoke](https://github.com/dhxrshan-r/CyberSentinel-AI/actions/workflows/docker.yml/badge.svg)](https://github.com/dhxrshan-r/CyberSentinel-AI/actions/workflows/docker.yml)
+
+*Local-first defensive SOC platform built with FastAPI, LangGraph (8-Agent Supervisor), Hybrid RAG (ChromaDB + BM25 + RRF), XGBoost / Isolation Forest ML, SQLite (WAL), and React + TypeScript.*
+
+<br/>
+
+<img src="docs/images/dashboard.png" alt="CyberSentinel AI Enterprise SIEM Dashboard" width="920"/>
+
+</div>
 
 > **Responsible Use Notice**: CyberSentinel AI is a defensive research, triage, and demonstration platform intended for authorized localhost or private single-host environments. All defensive response recommendations strictly enforce **`executed=False`** (simulation-only) and require human approval; no automated firewall blocks, account lockouts, or offensive actions are executed.
 
@@ -20,7 +34,23 @@ Security Operations teams face alert fatigue, fragmented threat intelligence acr
 - **Hardened Auth & RBAC**: PBKDF2-HMAC-SHA256 hashing, single-use `/api/auth/bootstrap`, account lockout, CSRF double-submit protection, rate limiting, security audit logs, and TTY-only admin recovery CLI (`deploy/scripts/recover_admin.py`).
 
 ## 3. System Architecture
-See [docs/architecture.md](docs/architecture.md) for the full Mermaid architecture diagram, component boundaries, trust boundaries, and container topology.
+```mermaid
+flowchart LR
+  User["Security Analyst / Admin"] --> Nginx["Nginx Gateway (127.0.0.1:8080) / Vite UI"]
+  Nginx --> FastAPI["FastAPI Backend (app.py :8012)"]
+  FastAPI --> Sec["security/ (RBAC, CSRF, Rate Limit, Audit)"]
+  FastAPI --> Mon["monitoring/ (Collectors, EventQueue, Correlation)"]
+  FastAPI --> Core["core/ (Config, Health, DurableJobManager)"]
+  FastAPI --> Sup["agents/ (LangGraph Supervisor + 8 Agents)"]
+  Sup --> Tools["tools/registry.py (15 Typed Defensive Tools)"]
+  Sup --> LLM["Gemini / Ollama + ProviderCircuitBreaker"]
+  Sup --> RAG["rag/ (ChromaDB + BM25 + Exact ID + RRF + Cache)"]
+  FastAPI --> ML["ml/ (XGBoost + Isolation Forest + 5-Layer Detector)"]
+  FastAPI --> DB[("SQLite WAL sentinel.db")]
+  RAG --> Chroma[("vector_db/chromadb")]
+```
+
+See [docs/architecture.md](docs/architecture.md) and [docs/diagrams/architecture_diagrams.md](docs/diagrams/architecture_diagrams.md) for the full 15-diagram reference, component boundaries, and trust boundaries.
 
 ## 4. Technology Stack
 - **Backend**: Python `3.12-slim` (Docker/CI) / `3.10+` (native), FastAPI (`>=0.115,<1`), Uvicorn (`>=0.30,<1`), LangGraph (`>=1.2.25,<2`), LangChain (`>=1.4.10,<2`), ReportLab (`>=4,<5`)
@@ -36,6 +66,17 @@ See [docs/architecture.md](docs/architecture.md) for the full Mermaid architectu
 - **5-Layer Unknown-Threat Pipeline**: Supervised XGBoost + benign-reference Isolation Forest + rule-based matching + OOD checks + uncertainty reporting.
 - **Registry Governance**: Admin-only promotion/rollback APIs with checksum validation and rollback preservation.
 
+```mermaid
+flowchart LR
+  Raw["CSE-CIC-IDS2018 Dataset"] --> Val["ml/validation.py"]
+  Val --> Dedup["Feature-Vector Deduplication"]
+  Dedup --> Split["Stratified Train / Val / Test Splits"]
+  Split --> Prep["Median Imputer + StandardScaler (Train-Fit)"]
+  Prep --> Train["XGBoost + Benign Isolation Forest"]
+  Train --> Reg["models/registry/registry_manifest.json (SHA-256)"]
+  Reg --> Pred["ml/predict.py (5-Layer Unknown-Threat Pipeline)"]
+```
+
 ## 6. RAG Knowledge Retrieval Architecture
 `3,199` indexed ChromaDB documents across `6` collections:
 - `mitre_attack`: `750`
@@ -46,6 +87,21 @@ See [docs/architecture.md](docs/architecture.md) for the full Mermaid architectu
 - `historical_incidents`: `2`
 
 Queries execute semantic search + BM25 + exact `CVE`/`MITRE` ID lookup fused with Reciprocal Rank Fusion (`RRF`), relevance filtering, and strict citation validation.
+
+```mermaid
+flowchart LR
+  Q["Security Query"] --> Cache{"3-Tier LRU/TTL Cache"}
+  Cache -->|"Hit"| Result["Structured Evidence + Citations"]
+  Cache -->|"Miss"| Route{"Query Routing"}
+  Route -->|"CVE / MITRE ID"| Exact["Exact Metadata Lookup"]
+  Route -->|"Semantic"| Vec["ChromaDB Vector Search"]
+  Route -->|"Lexical"| BM25["BM25 Search"]
+  Exact --> RRF["Reciprocal Rank Fusion (RRF)"]
+  Vec --> RRF
+  BM25 --> RRF
+  RRF --> Rel["rag/relevance.py Sufficiency Filter"]
+  Rel --> Result
+```
 
 ## 7. SIEM Monitoring Workflow
 Authorized ingestion sources (API JSON/CSV, local file logs, controlled dataset replay, and native Windows Event Logs on Windows hosts) flow through:
@@ -65,6 +121,17 @@ Authorized ingestion sources (API JSON/CSV, local file logs, controlled dataset 
 - **Optional LLM**: `GEMINI_API_KEY` (Google AI Studio) or local Ollama; system automatically uses `deterministic_fallback` when unavailable.
 
 ## 10. Docker Setup & Deployment (`http://127.0.0.1:8080`)
+```mermaid
+flowchart TB
+  Client["Browser 127.0.0.1:8080"] --> FE["frontend (nginx-unprivileged:alpine, 256m)"]
+  FE -->|"/api/* & SSE proxy_buffering off"| BE["backend (python:3.12-slim UID 10001, 2560m)"]
+  BE --> V1[("database_data:/app/data_store")]
+  BE --> V2[("backup_data:/app/backups")]
+  BE --> V3[("./vector_db:/app/vector_db")]
+  BE --> V4[("./models:/app/models:ro")]
+  BE --> V5[("./reports:/app/reports")]
+```
+
 On a fresh Linux/macOS clone, pre-create the bind-mounted directories referenced in `compose.yaml` so Docker does not create them as `root` (the backend container runs as UID/GID `10001`):
 ```bash
 cp .env.example .env
@@ -176,14 +243,24 @@ $env:DOCKER_VIEWER_PASS="<password>"
 - **External Datasets**: `CICIDS2017` requires manual UNB registration; `UNSW-NB15` returned HTTP `503`. Raw/processed datasets are excluded from Git via `.gitignore`.
 - **Windows Event Log in Containers**: Disabled gracefully inside Linux Docker containers (`collector_capabilities.windows_event_log: false`).
 
-## 16. UI & Operations Overview
-The React + TypeScript SIEM frontend provides:
-- **SIEM Dashboard:** Severity KPIs, alert tables, Recharts trend/donut visualizations, and `LIVE`/`REPLAY`/`DEMO` provenance badges.
-- **Login & RBAC:** Session-authenticated login with `Administrator`, `Security Analyst`, and `Viewer` roles.
-- **Agent Operations:** Interactive `@xyflow/react` 8-agent investigation graph and human-in-the-loop approval drawer (`executed=False`).
-- **Intelligence & Model Governance:** Hybrid RAG search and admin-only model registry promotion/rollback controls.
+## 16. Application Screenshots
+All screenshots below were captured from the live containerized CyberSentinel AI SIEM (`127.0.0.1:8080`) using sanitized demonstration/replay telemetry (`192.0.2.x` / `198.51.100.x` / `203.0.113.x`).
 
-*(Local verification screenshots under `reports/screenshots/` are excluded from Git via `.gitignore`.)*
+<div align="center">
+
+| Main Security Dashboard (`1920x1080`) | Threat Detection & ML Analytics (`1440x900`) |
+|---|---|
+| <img src="docs/images/dashboard.png" alt="SIEM Dashboard" width="440"/> | <img src="docs/images/threat-detection.png" alt="Threat Detection and ML Analytics" width="440"/> |
+
+| 8-Agent Incident Investigation (`1440x900`) | Hybrid RAG Intelligence (`1440x900`) |
+|---|---|
+| <img src="docs/images/investigation.png" alt="Agent Operations Workflow" width="440"/> | <img src="docs/images/ai-assistant.png" alt="Hybrid RAG Knowledge Intelligence" width="440"/> |
+
+| Model Generalization & Monitoring (`1440x900`) |
+|---|
+| <img src="docs/images/model-monitoring.png" alt="Model Generalization and Monitoring" width="520"/> |
+
+</div>
 
 ## 17. Future Enhancements
 - PostgreSQL + Redis migration path for multi-node production deployments.
