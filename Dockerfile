@@ -1,5 +1,5 @@
 # Multi-stage CyberSentinel AI Backend Image (Python 3.12 CPU-only, non-root, resource-bounded)
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS builder
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir --retries 10 --timeout 60 -r requirements.txt \
     && pip install --no-cache-dir --retries 10 --timeout 60 --upgrade "setuptools>=84.1.0" "filelock>=4.3.0" "pillow>=13.0.0" "soupsieve>=4.1.6" "transformers>=5.25.0" \
     && python -m pip check
 
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS runtime
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
